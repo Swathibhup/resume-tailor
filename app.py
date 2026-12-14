@@ -1,0 +1,163 @@
+"""Resume Tailor MVP - Streamlit UI."""
+import os
+
+import openai
+import streamlit as st
+from dotenv import load_dotenv
+
+from export import to_docx, to_markdown
+from parsing import extract_text
+from resume_ai import DEFAULT_MODEL, RefusalError, list_chat_models, tailor_resume, verify_resume
+
+load_dotenv()
+
+st.set_page_config(page_title="Resume Tailor", page_icon="📄", layout="wide")
+st.title("📄 Resume Tailor")
+st.caption("Tailor your resume to a job posting. Uses only facts from your resume - nothing is invented.")
+
+# ---------- Sidebar: API key ----------
+with st.sidebar:
+    st.header("Settings")
+    # A server-side key is used only when USE_ENV_KEY=1 (set it in your local .env).
+    # On a public deployment leave it unset, so visitors must bring their own key
+    # and can never spend yours.
+    use_env_key = os.getenv("USE_ENV_KEY") == "1"
+    env_key = os.getenv("OPENAI_API_KEY", "") if use_env_key else ""
+    key_input = st.text_input(
+        "OpenAI API key",
+        type="password",
+        help="Your key is used only for this session and is never stored. "
+        "Get one at https://platform.openai.com/api-keys",
+    )
+    api_key = key_input or env_key or None
+    st.write("API key:", "✅ found" if api_key else "⚠️ not set")
+
+    model = DEFAULT_MODEL
+    if api_key:
+        @st.cache_data(show_spinner=False, ttl=3600)
+        def _models(key: str):
+            return list_chat_models(key)
+
+        try:
+            options = _models(api_key)
+            model = st.selectbox("Model", options) if options else st.text_input("Model", DEFAULT_MODEL)
+        except openai.AuthenticationError:
+            st.error("This API key was rejected by OpenAI.")
+        except Exception:  # noqa: BLE001 - fall back to manual entry
+            model = st.text_input("Model", DEFAULT_MODEL)
+    run_verify = st.checkbox("Fact-check the tailored resume", value=True)
+    st.markdown("---")
+    st.caption("Powered by OpenAI")
+
+# ---------- Inputs ----------
+col1, col2 = st.columns(2)
+with col1:
+    st.subheader("1. Your resume")
+    upload = st.file_uploader("Upload PDF, DOCX or TXT", type=["pdf", "docx", "txt", "md"])
+    resume_text = ""
+    if upload is not None:
+        try:
+            resume_text = extract_text(upload.name, upload.getvalue())
+        except Exception as e:  # noqa: BLE001 - show any parsing problem to the user
+            st.error(f"Could not read file: {e}")
+    resume_text = st.text_area("...or paste / edit resume text", value=resume_text, height=320)
+
+with col2:
+    st.subheader("2. Job description")
+    job_text = st.text_area(
+        "Paste the job posting (from LinkedIn, Indeed, Naukri, company site, etc.)", height=390
+    )
+
+extra = st.text_input("Optional preferences (e.g. 'keep it to one page', 'emphasize leadership')")
+
+go = st.button("✨ Tailor my resume", type="primary", use_container_width=True)
+
+if go:
+    if not api_key:
+        st.error("Add your OpenAI API key in the sidebar (or a .env file) first.")
+    elif len(resume_text.strip()) < 100:
+        st.error("Please provide your resume (at least a few lines).")
+    elif len(job_text.strip()) < 100:
+        st.error("Please paste the full job description.")
+    else:
+        try:
+            with st.spinner("Analyzing the job and tailoring your resume..."):
+                result = tailor_resume(resume_text, job_text, extra, api_key=api_key, model=model)
+            verification = None
+            if run_verify:
+                with st.spinner("Fact-checking against your original resume..."):
+                    verification = verify_resume(resume_text, result.resume, api_key=api_key, model=model)
+            st.session_state["result"] = result
+            st.session_state["verification"] = verification
+            st.session_state["original"] = resume_text
+        except openai.AuthenticationError:
+            st.error("Invalid API key.")
+        except openai.RateLimitError:
+            st.error("Rate limited or out of credits on your OpenAI account. Check billing, then try again.")
+        except openai.APIConnectionError:
+            st.error("Network error - check your internet connection.")
+        except openai.APIStatusError as e:
+            st.error(f"API error ({e.status_code}): {e.message}")
+        except RefusalError as e:
+            st.warning(str(e))
+        except Exception as e:  # noqa: BLE001
+            st.error(f"Something went wrong: {e}")
+
+# ---------- Results ----------
+result = st.session_state.get("result")
+if result:
+    a = result.analysis
+    st.markdown("---")
+    st.subheader(f"Results for: {a.job_title}" + (f" @ {a.company}" if a.company else ""))
+
+    m1, m2, m3 = st.columns(3)
+    m1.metric("Original match score", f"{a.match_score}/100")
+    m2.metric("Matched skills", len(a.matched_skills))
+    m3.metric("Missing skills", len(a.missing_skills))
+
+    t_resume, t_analysis, t_changes, t_compare = st.tabs(
+        ["Tailored resume", "Gap analysis", "Changes & tips", "Side by side"]
+    )
+
+    md = to_markdown(result.resume)
+    with t_resume:
+        v = st.session_state.get("verification")
+        if v is not None:
+            if v.flagged_claims:
+                st.warning("Fact-check flagged claims not found in your original resume - review or remove them:")
+                for c in v.flagged_claims:
+                    st.markdown(f"- **{c.claim}** — {c.reason}")
+            else:
+                st.success("Fact-check passed: every claim is supported by your original resume.")
+        st.markdown(md)
+        d1, d2 = st.columns(2)
+        safe = "".join(ch for ch in result.resume.name if ch.isalnum() or ch in " _-").strip() or "resume"
+        d1.download_button("⬇️ Download DOCX", to_docx(result.resume),
+                           file_name=f"{safe} - {a.job_title}.docx".replace("/", "-"),
+                           mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                           use_container_width=True)
+        d2.download_button("⬇️ Download Markdown", md, file_name=f"{safe}.md", use_container_width=True)
+
+    with t_analysis:
+        c1, c2 = st.columns(2)
+        c1.markdown("**✅ Matched skills**")
+        c1.write(", ".join(a.matched_skills) or "—")
+        c2.markdown("**❌ Missing skills**")
+        c2.write(", ".join(a.missing_skills) or "—")
+        st.markdown("**🔑 Key ATS keywords**")
+        st.write(", ".join(a.key_keywords) or "—")
+
+    with t_changes:
+        st.markdown("**What changed**")
+        for c in result.changes_made:
+            st.markdown(f"- {c}")
+        st.markdown("**Suggestions to close gaps**")
+        for s in result.suggestions:
+            st.markdown(f"- {s}")
+
+    with t_compare:
+        l, r = st.columns(2)
+        l.markdown("**Original**")
+        l.text(st.session_state.get("original", ""))
+        r.markdown("**Tailored**")
+        r.markdown(md)

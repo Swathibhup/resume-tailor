@@ -1,0 +1,6 @@
+openai
+streamlit
+pypdf
+python-docx
+python-dotenv
+pydantic
