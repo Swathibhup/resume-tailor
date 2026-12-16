@@ -46,6 +46,35 @@ for free and with the same result every run.
 | `tests/test_export.py` | Markdown/DOCX sections, real Word bullets, regression test for an empty-school bug |
 | `tests/test_app.py` | Headless Streamlit UI tests: server key ignored unless `USE_ENV_KEY=1`, input validation, results and fact-check warnings |
 
+## Evaluation benchmark
+
+Tests check that the code works; the benchmark measures how good the **model's output** is.
+It runs 10 fictional resume/job pairs (each person gets one good-fit and one stretch job) through
+the real app calls and scores them with deterministic code in [benchmark/metrics.py](benchmark/metrics.py).
+
+```powershell
+.\.venv\Scripts\python benchmark\run_eval.py --dry-run                       # free: validate data, estimate cost
+.\.venv\Scripts\python benchmark\run_eval.py --model gpt-4.1-mini --max-cost 1
+```
+
+Safety: local only (refuses to run in CI), cost limit, fails fast if the model is unavailable or has no known price.
+
+**Latest results: `gpt-4.1-mini`** (10 pairs, 30 API calls, total cost $0.025)
+
+| Metric | Result |
+|---|---|
+| Hard-fact fabrications (employers, titles, years, degrees, certs, contact) | **0** |
+| Fact-check recall on 3 planted fake claims per pair | **100%** (30/30) |
+| Fit ranking (good-fit job scored above stretch job) | **5/5** (mean score 92 vs 25) |
+| ATS keyword coverage, good-fit pairs | 88% → 90% |
+| ATS keyword coverage, stretch pairs | 10% → 10% (no unsupported keywords added) |
+| Fact-check flags on clean output | 2, both false positives (over-strict on rewording) |
+| Latency: tailor / fact-check | 8.1 s / 1.0 s |
+| Cost per user run (tailor + fact-check) | ~$0.002 |
+
+Limitations: small synthetic dataset; good-fit resumes closely mirror their jobs, so coverage starts high;
+one run per pair (no variance measured yet); keyword lists labeled by one person.
+
 ## API key and secrets
 
 - **Locally:** put `OPENAI_API_KEY` and `USE_ENV_KEY=1` in `.env` (git-ignored), or paste the key in the sidebar.

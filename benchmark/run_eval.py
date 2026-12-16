@@ -41,6 +41,7 @@ PRICES = {
     "gpt-5": (1.25, 10.00),
     "gpt-5-mini": (0.25, 2.00),
     "gpt-4.1": (2.00, 8.00),
+    "gpt-4.1-mini": (0.40, 1.60),
     "gpt-4o": (2.50, 10.00),
     "gpt-4o-mini": (0.15, 0.60),
 }
@@ -256,7 +257,14 @@ def main(argv=None):
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--dry-run", action="store_true", help="validate the dataset and estimate cost; no API calls")
     ap.add_argument("--fail-on-fabrication", action="store_true", help="exit 1 if any hard-fact fabrication is found")
+    ap.add_argument("--price-in", type=float, help="USD per 1M input tokens (needed for models not in PRICES)")
+    ap.add_argument("--price-out", type=float, help="USD per 1M output tokens (needed for models not in PRICES)")
     args = ap.parse_args(argv)
+
+    if (args.price_in is None) != (args.price_out is None):
+        sys.exit("Pass both --price-in and --price-out, or neither.")
+    if args.price_in is not None:
+        PRICES[args.model] = (args.price_in, args.price_out)
 
     pairs = load_dataset(args.pairs)
     problems = validate(pairs)
@@ -277,12 +285,22 @@ def main(argv=None):
 
     if os.getenv("CI"):
         sys.exit("The benchmark calls the real OpenAI API and is not run in CI.")
+    if price_for(args.model) is None:
+        # Without a price the cost limit would count $0 and never stop the run.
+        sys.exit(f"No known price for {args.model}. Look it up on https://openai.com/api/pricing and pass "
+                 f"--price-in and --price-out (USD per 1M tokens) so the cost limit works.")
     load_dotenv(ROOT / ".env")
     if not os.getenv("OPENAI_API_KEY"):
         sys.exit("Set OPENAI_API_KEY in .env (local only) to run the benchmark.")
 
     import openai
-    tracker = TrackingClient(openai.OpenAI(timeout=300, max_retries=2), args.model)
+    client = openai.OpenAI(timeout=300, max_retries=2)
+    try:
+        client.models.retrieve(args.model)          # fail fast: one free check instead of 30 failing calls
+    except openai.NotFoundError:
+        sys.exit(f"Model {args.model} is not available to your API key (it may be retired). "
+                 f"Available chat models: {', '.join(resume_ai.list_chat_models()[:15])} ...")
+    tracker = TrackingClient(client, args.model)
     resume_ai._client = lambda api_key: tracker          # route all app calls through the tracker
 
     started = time.time()

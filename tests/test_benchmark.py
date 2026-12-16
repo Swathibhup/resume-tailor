@@ -182,3 +182,14 @@ def test_real_run_is_refused_in_ci(monkeypatch):
     monkeypatch.setenv("CI", "true")
     with pytest.raises(SystemExit, match="not run in CI"):
         run_eval.main(["--pairs", "p01"])
+
+
+def test_unknown_model_price_is_refused_so_cost_limit_works(monkeypatch):
+    monkeypatch.delenv("CI", raising=False)
+    with pytest.raises(SystemExit, match="No known price"):
+        run_eval.main(["--model", "mystery-model-9", "--pairs", "p01"])
+
+
+def test_price_flags_must_come_in_pairs():
+    with pytest.raises(SystemExit, match="both --price-in and --price-out"):
+        run_eval.main(["--model", "mystery-model-9", "--price-in", "1.0", "--dry-run"])
