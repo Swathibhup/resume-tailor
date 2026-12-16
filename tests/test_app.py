@@ -69,17 +69,30 @@ def test_short_inputs_are_rejected(monkeypatch, resume, job, message):
     assert message in at.error[0].value
 
 
-def _tailor_with_fakes(monkeypatch, result, verification):
-    calls = {}
+def _tailor_with_fakes(monkeypatch, result, verifications, repaired=None, auto_fix=True):
+    """Run the app with fake model calls. `verifications` are returned in order, one per fact-check."""
+    calls = {"verify": 0, "repair": 0}
+    verifications = verifications if isinstance(verifications, list) else [verifications]
 
     def fake_tailor(resume_text, job_text, extra, api_key=None, model=None):
         calls["tailor"] = dict(api_key=api_key, model=model)
         return result
 
+    def fake_verify(*a, **k):
+        calls["verify"] += 1
+        return verifications[min(calls["verify"], len(verifications)) - 1]
+
+    def fake_repair(resume_text, tailored, flagged, api_key=None, model=None):
+        calls["repair"] += 1
+        return resume_ai.RepairResult(resume=repaired or tailored, fixes=["Removed Kubernetes from skills."])
+
     monkeypatch.setattr(resume_ai, "tailor_resume", fake_tailor)
-    monkeypatch.setattr(resume_ai, "verify_resume", lambda *a, **k: verification)
+    monkeypatch.setattr(resume_ai, "verify_resume", fake_verify)
+    monkeypatch.setattr(resume_ai, "repair_resume", fake_repair)
     at = run_app(monkeypatch)
     at.sidebar.text_input[0].input("sk-visitor-key")
+    if not auto_fix:
+        at.sidebar.checkbox[1].uncheck()
     at.text_area[0].input(LONG_RESUME)
     at.text_area[1].input(LONG_JOB)
     at.button[0].click().run()
@@ -96,8 +109,30 @@ def test_happy_path_shows_results_and_passed_fact_check(monkeypatch, sample_resu
     assert any("# Jane Doe" in m.value for m in at.markdown)
 
 
-def test_flagged_claims_are_shown_as_warning(monkeypatch, sample_result, unfaithful):
-    at, _ = _tailor_with_fakes(monkeypatch, sample_result, unfaithful)
+def test_flagged_claim_is_auto_fixed_and_shown(monkeypatch, sample_result, unfaithful, faithful):
+    planted = sample_result.resume.model_copy(update={"skills": ["Selenium", "Kubernetes"]})
+    result = sample_result.model_copy(update={"resume": planted})
+    fixed = planted.model_copy(update={"skills": ["Selenium"]})
 
+    at, calls = _tailor_with_fakes(monkeypatch, result, [unfaithful, faithful], repaired=fixed)
+
+    assert calls["repair"] == 1 and calls["verify"] == 2
+    assert any("Auto-fixed 1 claim" in e.label for e in at.expander)
+    assert any("passed after auto-fix" in s.value for s in at.success)
+    resume_md = next(m.value for m in at.markdown if m.value.startswith("# Jane Doe"))
+    assert "Kubernetes" not in resume_md                    # the shown/downloaded resume is the fixed one
+
+
+def test_flags_are_only_warned_when_auto_fix_is_off(monkeypatch, sample_result, unfaithful):
+    at, calls = _tailor_with_fakes(monkeypatch, sample_result, unfaithful, auto_fix=False)
+
+    assert calls["repair"] == 0
     assert any("Fact-check flagged" in w.value for w in at.warning)
     assert any("Kubernetes" in m.value for m in at.markdown)
+
+
+def test_claims_still_flagged_after_repair_are_warned(monkeypatch, sample_result, unfaithful):
+    at, calls = _tailor_with_fakes(monkeypatch, sample_result, unfaithful)   # never becomes clean
+
+    assert calls["repair"] == 2                                              # max_rounds, then stop
+    assert any("Fact-check flagged" in w.value for w in at.warning)

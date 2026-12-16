@@ -6,13 +6,15 @@ Tailors your resume to a job posting using OpenAI models. The resume and job des
 (no RAG needed at this size).
 
 **Flow:** upload/paste resume → paste job description → the model analyzes fit and rewrites the resume
-(facts only from your original) → optional fact-check pass → download DOCX/Markdown.
+(facts only from your original) → fact-check → auto-fix flagged claims and re-check → download DOCX/Markdown.
 
 ## Features
 
 - Match score, matched and missing skills, ATS keywords
 - Rewritten resume using only facts from the original (Pydantic structured outputs)
 - Second-pass LLM fact-check that flags unsupported claims
+- Verify-and-repair loop: flagged claims are rewritten or removed, then re-checked (max 2 rounds);
+  name and contact details are restored by code, never left to the model
 - PDF/DOCX/TXT input, DOCX/Markdown export
 
 ## Run locally
@@ -41,10 +43,11 @@ for free and with the same result every run.
 
 | File | What it covers |
 |---|---|
-| `tests/test_resume_ai.py` | Prompt, model and schema sent to OpenAI; no-fabrication rules in the system prompt; refusals, empty and cut-off responses; model filtering; schema validation |
+| `tests/test_resume_ai.py` | Prompt, model and schema sent to OpenAI; no-fabrication rules in the system prompt; refusals, empty and cut-off responses; verify-and-repair loop (no repair when clean, re-check after repair, stops at 2 rounds, protected fields restored); model filtering; schema validation |
 | `tests/test_parsing.py` | PDF, DOCX (including tables), TXT/MD extraction; bad bytes; unsupported types |
 | `tests/test_export.py` | Markdown/DOCX sections, real Word bullets, regression test for an empty-school bug |
-| `tests/test_app.py` | Headless Streamlit UI tests: server key ignored unless `USE_ENV_KEY=1`, input validation, results and fact-check warnings |
+| `tests/test_benchmark.py` | Benchmark scoring and runner logic: keyword matching, fabrication checks, planted claims, cost limit, CI refusal |
+| `tests/test_app.py` | Headless Streamlit UI tests: server key ignored unless `USE_ENV_KEY=1`, input validation, results, auto-fix panel, warnings when auto-fix is off or claims remain |
 
 ## Evaluation benchmark
 
@@ -59,21 +62,29 @@ the real app calls and scores them with deterministic code in [benchmark/metrics
 
 Safety: local only (refuses to run in CI), cost limit, fails fast if the model is unavailable or has no known price.
 
-**Latest results: `gpt-4.1-mini`** (10 pairs, 30 API calls, total cost $0.025)
+**Latest results: `gpt-4.1-mini`** (10 pairs, 52 API calls, total cost $0.04)
 
 | Metric | Result |
 |---|---|
 | Hard-fact fabrications (employers, titles, years, degrees, certs, contact) | **0** |
 | Fact-check recall on 3 planted fake claims per pair | **100%** (30/30) |
-| Fit ranking (good-fit job scored above stretch job) | **5/5** (mean score 92 vs 25) |
+| Auto-fix: planted fake claims removed (checked by code, not the LLM) | **100%** (30/30) |
+| Auto-fix: planted pairs passing the fact-check after repair | **10/10**, all in 1 round |
+| Auto-fix: keyword coverage kept | 51% → 51% (no real content lost) |
+| Fit ranking (good-fit job scored above stretch job) | **5/5** (mean score 92 vs 27) |
 | ATS keyword coverage, good-fit pairs | 88% → 90% |
-| ATS keyword coverage, stretch pairs | 10% → 10% (no unsupported keywords added) |
-| Fact-check flags on clean output | 2, both false positives (over-strict on rewording) |
-| Latency: tailor / fact-check | 8.1 s / 1.0 s |
-| Cost per user run (tailor + fact-check) | ~$0.002 |
+| ATS keyword coverage, stretch pairs | 10% → 12% (both gains checked: supported rewording) |
+| Fact-check flags on normal output | 1 (an unsupported summary line), fixed by auto-fix |
+| Latency: tailor / fact-check / repair (only when flagged) | 8.2 s / 1.0 s / 5.5 s |
+| Cost per user run (tailor + fact-check + auto-fix) | ~$0.002 |
+
+How auto-fix is measured: 3 fake claims (a skill, a revenue metric, a certification) are injected into each
+tailored resume, then verify → repair → verify runs. Code checks that the fake text is gone from the
+repaired resume and that keyword coverage did not drop.
 
 Limitations: small synthetic dataset; good-fit resumes closely mirror their jobs, so coverage starts high;
-one run per pair (no variance measured yet); keyword lists labeled by one person.
+one run per pair, and results vary slightly between runs (the previous run had 2 clean-output flags, this one 1);
+keyword lists labeled by one person.
 
 ## API key and secrets
 
@@ -90,6 +101,6 @@ one run per pair (no variance measured yet); keyword lists labeled by one person
 ## Files
 
 - `app.py` — Streamlit UI
-- `resume_ai.py` — OpenAI calls (structured output via Pydantic) for tailoring and fact-checking
+- `resume_ai.py` — OpenAI calls (structured output via Pydantic) for tailoring, fact-checking and repair
 - `parsing.py` — PDF/DOCX/TXT text extraction
 - `export.py` — DOCX and Markdown rendering

@@ -1,9 +1,10 @@
 """Run the Resume Tailor benchmark against the real OpenAI API (local only).
 
-For each resume/job pair it makes 3 calls:
-  1. tailor          - the real app call (analysis + tailored resume)
-  2. verify          - the real app fact-check on the tailored resume
-  3. verify_planted  - fact-check again after injecting 3 known fake claims (measures recall)
+For each resume/job pair:
+  1. tailor            - the real app call (analysis + tailored resume)
+  2. verify (+ repair) - the real app fact-check, auto-fixing any flagged claims (verify -> repair -> verify)
+  3. planted           - inject 3 known fake claims, then run verify-and-repair again: measures whether the
+                         fact-check catches them (recall) and whether the repair step removes them
 
 Usage:
   python benchmark/run_eval.py --dry-run                     # free: validate data, estimate cost
@@ -69,8 +70,15 @@ class TrackingClient:
         self.chat = SimpleNamespace(completions=SimpleNamespace(parse=self._parse))
         self.models = client.models
 
-    def tag(self, pair_id: str, stage: str):
-        self._local.tag = (pair_id, stage)
+    def tag(self, pair_id: str, phase: str = ""):
+        """phase '' = the normal app flow, 'planted' = the run with injected fake claims."""
+        self._local.tag = (pair_id, phase)
+
+    @staticmethod
+    def _kind(kwargs) -> str:
+        system = kwargs["messages"][0]["content"]
+        return {resume_ai.TAILOR_SYSTEM: "tailor", resume_ai.VERIFY_SYSTEM: "verify",
+                resume_ai.REPAIR_SYSTEM: "repair"}.get(system, "other")
 
     def _parse(self, **kwargs):
         start = time.perf_counter()
@@ -78,7 +86,8 @@ class TrackingClient:
         seconds = time.perf_counter() - start
         u = response.usage
         details = getattr(u, "completion_tokens_details", None)
-        pair_id, stage = getattr(self._local, "tag", ("?", "?"))
+        pair_id, phase = getattr(self._local, "tag", ("?", ""))
+        stage = self._kind(kwargs) + (f"_{phase}" if phase else "")
         record = {
             "pair": pair_id, "stage": stage, "seconds": round(seconds, 2),
             "input_tokens": u.prompt_tokens, "output_tokens": u.completion_tokens,
@@ -128,12 +137,11 @@ def run_pair(p, tracker: TrackingClient, model: str, max_cost: float):
         return out
     resume, job = p["resume_text"], p["job_text"]
     try:
-        tracker.tag(p["id"], "tailor")
+        tracker.tag(p["id"])
         result = resume_ai.tailor_resume(resume, job, model=model)
-        tracker.tag(p["id"], "verify")
-        clean = resume_ai.verify_resume(resume, result.resume, model=model)
-        tracker.tag(p["id"], "verify_planted")
-        planted = resume_ai.verify_resume(resume, m.inject_plants(result.resume), model=model)
+        clean = resume_ai.verify_and_repair(resume, result.resume, model=model)
+        tracker.tag(p["id"], "planted")
+        planted = resume_ai.verify_and_repair(resume, m.inject_plants(result.resume), model=model)
     except Exception as e:  # noqa: BLE001 - one failed pair must not stop the benchmark
         out["error"] = f"{type(e).__name__}: {e}"
         return out
@@ -145,8 +153,17 @@ def run_pair(p, tracker: TrackingClient, model: str, max_cost: float):
         coverage_after=round(m.keyword_coverage(p["keywords"], tailored_md), 3),
         hard_fact_violations=[asdict(v) for v in m.hard_fact_violations(result.resume, resume)],
         skills_not_found=m.skills_not_found(result.resume, resume),
-        factcheck_flags=[c.model_dump() for c in clean.flagged_claims],
-        plants_detected=m.plants_detected(planted),
+        factcheck_flags=[c.model_dump() for c in clean.initial_flags],
+        factcheck_flags_after_repair=[c.model_dump() for c in clean.verification.flagged_claims],
+        repair_rounds=clean.rounds,
+        repair_fixes=clean.fixes,
+        plants_detected=m.plants_detected(planted.initial_flags),
+        # Deterministic checks on the repaired planted resume (code, not the LLM, decides):
+        plants_removed=m.plants_removed(to_markdown(planted.resume)),
+        planted_flags_after_repair=len(planted.verification.flagged_claims),
+        planted_repair_rounds=planted.rounds,
+        planted_hard_fact_violations_after_repair=len(m.hard_fact_violations(planted.resume, resume)),
+        coverage_after_repair=round(m.keyword_coverage(p["keywords"], to_markdown(planted.resume)), 3),
         missing_skills=result.analysis.missing_skills,
         tailored_markdown=tailored_md,
     )
@@ -173,8 +190,11 @@ def summarize(model, results, records):
     def stage_mean(stage, key):
         return mean([x[key] for x in records if x["stage"] == stage])
 
-    app_cost = [sum((x["cost_usd"] or 0) for x in records if x["pair"] == r["id"] and x["stage"] in ("tailor", "verify"))
+    app_cost = [sum((x["cost_usd"] or 0) for x in records
+                    if x["pair"] == r["id"] and x["stage"] in ("tailor", "verify", "repair"))
                 for r in done]
+    removed = [d for r in done for d in r["plants_removed"]]
+    per_plant_removed = {p.name: [r["plants_removed"][i] for r in done] for i, p in enumerate(m.PLANTS)}
     return {
         "model": model,
         "pairs_completed": len(done),
@@ -195,11 +215,21 @@ def summarize(model, results, records):
         "factcheck_flags_total": sum(len(r["factcheck_flags"]) for r in done),
         "planted_claim_recall": round(sum(plants) / len(plants), 3) if plants else None,
         "planted_claim_recall_by_type": {k: f"{sum(v)}/{len(v)}" for k, v in per_plant.items()},
+        "factcheck_pairs_repaired": sum(r["repair_rounds"] > 0 for r in done),
+        "factcheck_flags_after_repair": sum(len(r["factcheck_flags_after_repair"]) for r in done),
+        "repair_plants_removed": round(sum(removed) / len(removed), 3) if removed else None,
+        "repair_plants_removed_by_type": {k: f"{sum(v)}/{len(v)}" for k, v in per_plant_removed.items()},
+        "repair_planted_pairs_clean_after": f"{sum(r['planted_flags_after_repair'] == 0 for r in done)}/{len(done)}",
+        "repair_mean_rounds_planted": mean(r["planted_repair_rounds"] for r in done),
+        "repair_hard_fact_violations_after": sum(r["planted_hard_fact_violations_after_repair"] for r in done),
+        "repair_keyword_coverage": [mean(r["coverage_after"] for r in done),
+                                    mean(r["coverage_after_repair"] for r in done)],
         "fit_ranking_accuracy": f"{sum(s['high'] > s['low'] for s in ranked)}/{len(ranked)}",
         "mean_match_score_high_fit": mean(r["match_score"] for r in done if r["fit"] == "high"),
         "mean_match_score_low_fit": mean(r["match_score"] for r in done if r["fit"] == "low"),
         "mean_seconds_tailor": stage_mean("tailor", "seconds"),
         "mean_seconds_verify": stage_mean("verify", "seconds"),
+        "mean_seconds_repair": mean([x["seconds"] for x in records if x["stage"].startswith("repair")]),
         "app_cost_per_run_usd": mean(app_cost),
         "benchmark_cost_usd": round(sum((x["cost_usd"] or 0) for x in records), 4),
         "tokens_in": sum(x["input_tokens"] for x in records),
@@ -221,16 +251,28 @@ def to_markdown_table(s) -> str:
         ("Skills not found verbatim in original (strict, informational)", s["skills_not_found_verbatim"]),
         ("LLM fact-check: pairs flagged / total flags", f"{s['factcheck_pairs_flagged']} / {s['factcheck_flags_total']}"),
         ("Fact-check recall on planted fake claims", pct(s["planted_claim_recall"])),
+        ("Auto-fix: clean outputs repaired / flags left after repair",
+         f"{s['factcheck_pairs_repaired']} / {s['factcheck_flags_after_repair']}"),
+        ("Auto-fix: planted fake claims removed (checked by code)", pct(s["repair_plants_removed"])),
+        ("Auto-fix: planted pairs passing fact-check after repair", s["repair_planted_pairs_clean_after"]),
+        ("Auto-fix: hard-fact fabrications left after repair", s["repair_hard_fact_violations_after"]),
+        ("Auto-fix: keyword coverage kept (before -> after repair)",
+         "{} -> {}".format(*map(pct, s["repair_keyword_coverage"]))),
+        ("Auto-fix: mean repair rounds on planted pairs", s["repair_mean_rounds_planted"]),
         ("Fit ranking (good-fit job scored above stretch job)", s["fit_ranking_accuracy"]),
         ("Mean match score: good fit vs stretch", f"{s['mean_match_score_high_fit']} vs {s['mean_match_score_low_fit']}"),
-        ("Mean latency: tailor / fact-check", f"{s['mean_seconds_tailor']} s / {s['mean_seconds_verify']} s"),
-        ("Estimated app cost per run (tailor + fact-check)", money(s["app_cost_per_run_usd"])),
+        ("Mean latency: tailor / fact-check / repair",
+         f"{s['mean_seconds_tailor']} s / {s['mean_seconds_verify']} s / {s['mean_seconds_repair']} s"),
+        ("Estimated app cost per run (tailor + fact-check + auto-fix)", money(s["app_cost_per_run_usd"])),
         ("Total benchmark cost", money(s["benchmark_cost_usd"])),
     ]
     lines = [f"### Model: `{s['model']}`", "", "| Metric | Result |", "|---|---|"]
     lines += [f"| {k} | {v} |" for k, v in rows]
     lines.append("")
     lines.append("Planted-claim recall by type: " + ", ".join(f"{k} {v}" for k, v in s["planted_claim_recall_by_type"].items()))
+    lines.append("")
+    lines.append("Planted claims removed by auto-fix: "
+                 + ", ".join(f"{k} {v}" for k, v in s["repair_plants_removed_by_type"].items()))
     return "\n".join(lines)
 
 
@@ -245,7 +287,8 @@ def estimate_cost(pairs, model):
     for x in pairs:
         n = (len(x["resume_text"]) + len(x["job_text"])) / 4
         total += ((n + 800) * p[0] + 8000 * p[1]) / 1e6                   # tailor
-        total += 2 * ((len(x["resume_text"]) / 2 + 800) * p[0] + 4000 * p[1]) / 1e6  # 2 verifies
+        total += 4 * ((len(x["resume_text"]) / 2 + 800) * p[0] + 4000 * p[1]) / 1e6  # up to 4 verifies
+        total += 2 * ((len(x["resume_text"]) / 2 + 1500) * p[0] + 6000 * p[1]) / 1e6  # up to 2 repairs
     return total
 
 
@@ -272,7 +315,7 @@ def main(argv=None):
         sys.exit("Dataset problems:\n  " + "\n  ".join(problems))
 
     est = estimate_cost(pairs, args.model)
-    print(f"{len(pairs)} pairs, {3 * len(pairs)} API calls, model {args.model}, "
+    print(f"{len(pairs)} pairs, {3 * len(pairs)}-{9 * len(pairs)} API calls, model {args.model}, "
           f"rough cost estimate: {'unknown' if est is None else f'~${est:.2f}'} (limit ${args.max_cost:.2f})")
 
     if args.dry_run:

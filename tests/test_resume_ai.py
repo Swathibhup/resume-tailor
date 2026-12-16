@@ -140,3 +140,68 @@ def test_schema_optional_sections_default_to_empty(sample_resume):
     data.pop("projects"), data.pop("certifications"), data.pop("education")
     rebuilt = type(sample_resume).model_validate(data)
     assert rebuilt.projects == [] and rebuilt.education == [] and rebuilt.certifications == []
+
+
+# ---------- verify-and-repair loop ----------
+
+from resume_ai import RepairResult, repair_resume, verify_and_repair  # noqa: E402
+
+
+def _without_kubernetes(resume):
+    return resume.model_copy(update={"skills": [s for s in resume.skills if s != "Kubernetes"]})
+
+
+def test_repair_sends_flags_and_restores_protected_fields(fake_openai, sample_resume, unfaithful):
+    bad = sample_resume.model_copy(update={"name": "Dr. Jane Doe", "contact_line": "fake@evil.com"})
+    fake_openai.completions.parsed = RepairResult(resume=bad, fixes=["Removed Kubernetes."])
+
+    result = repair_resume(RESUME, sample_resume, unfaithful.flagged_claims, api_key="sk-test")
+
+    call = fake_openai.completions.calls[0]
+    assert call["messages"][0]["content"] == resume_ai.REPAIR_SYSTEM
+    assert "<flagged_claims>\n- Kubernetes (reason: Not in original resume)" in call["messages"][1]["content"]
+    assert call["response_format"] is RepairResult
+    # The model tried to change the name and contact line; code put them back.
+    assert result.resume.name == "Jane Doe"
+    assert result.resume.contact_line == "jane@example.com | 555-0100"
+
+
+def test_repair_prompt_forbids_new_claims():
+    assert "Change ONLY the flagged claims" in resume_ai.REPAIR_SYSTEM
+    assert "Never add new" in resume_ai.REPAIR_SYSTEM
+
+
+def test_clean_resume_is_not_repaired(fake_openai, sample_resume, faithful):
+    fake_openai.completions.parsed = faithful
+
+    checked = verify_and_repair(RESUME, sample_resume, api_key="sk-test")
+
+    assert len(fake_openai.completions.calls) == 1          # one fact-check, no repair
+    assert checked.rounds == 0 and checked.resume == sample_resume
+
+
+def test_flagged_resume_is_repaired_then_rechecked(fake_openai, sample_resume, unfaithful, faithful):
+    planted = sample_resume.model_copy(update={"skills": sample_resume.skills + ["Kubernetes"]})
+    fixed = _without_kubernetes(planted)
+    fake_openai.completions.queue = [unfaithful, RepairResult(resume=fixed, fixes=["Removed Kubernetes."]), faithful]
+
+    checked = verify_and_repair(RESUME, planted, api_key="sk-test")
+
+    systems = [c["messages"][0]["content"] for c in fake_openai.completions.calls]
+    assert systems == [resume_ai.VERIFY_SYSTEM, resume_ai.REPAIR_SYSTEM, resume_ai.VERIFY_SYSTEM]
+    assert checked.rounds == 1
+    assert "Kubernetes" not in checked.resume.skills
+    assert checked.initial_flags[0].claim == "Kubernetes"      # history kept for the user
+    assert checked.fixes == ["Removed Kubernetes."]
+    assert checked.verification.flagged_claims == []
+
+
+def test_loop_stops_after_max_rounds(fake_openai, sample_resume, unfaithful):
+    repair = RepairResult(resume=sample_resume, fixes=["Tried."])
+    fake_openai.completions.queue = [unfaithful, repair, unfaithful, repair, unfaithful]
+
+    checked = verify_and_repair(RESUME, sample_resume, api_key="sk-test", max_rounds=2)
+
+    assert len(fake_openai.completions.calls) == 5           # verify + 2 x (repair + verify)
+    assert checked.rounds == 2
+    assert checked.verification.flagged_claims                # still flagged: shown to the user

@@ -8,7 +8,7 @@ Metrics
   3. skills_not_found    - tailored skills whose words don't appear in the original. Strict and
                             lexical (honest rewording can trip it), so it is reported, not failed.
   4. planted claims      - inject known fake claims, then check whether the LLM fact-check
-                            catches them (measures the fact-checker's recall).
+                            catches them (recall) and whether auto-fix removes them.
 """
 import re
 from dataclasses import dataclass
@@ -146,6 +146,15 @@ def inject_plants(tailored: TailoredResume) -> TailoredResume:
     return r
 
 
-def plants_detected(verification: Verification) -> List[bool]:
-    flagged = " ".join(f"{c.claim} {c.reason}" for c in verification.flagged_claims).lower()
+def plants_detected(flagged_claims) -> List[bool]:
+    """Did the fact-check flag each planted claim? Accepts a Verification or a list of FlaggedClaim."""
+    if isinstance(flagged_claims, Verification):
+        flagged_claims = flagged_claims.flagged_claims
+    flagged = " ".join(f"{c.claim} {c.reason}" for c in flagged_claims).lower()
     return [any(d in flagged for d in p.detect) for p in PLANTS]
+
+
+def plants_removed(repaired_text: str) -> List[bool]:
+    """After auto-fix, is each planted claim gone from the resume? Checked by code, not by the LLM."""
+    t = repaired_text.lower()
+    return [not any(d in t for d in p.detect) for p in PLANTS]

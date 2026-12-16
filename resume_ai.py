@@ -1,4 +1,4 @@
-"""OpenAI calls: tailor a resume to a job description, then verify it."""
+"""OpenAI calls: tailor a resume to a job description, fact-check it, and repair flagged claims."""
 from typing import List, Optional
 
 import openai
@@ -69,6 +69,20 @@ class Verification(BaseModel):
     flagged_claims: List[FlaggedClaim]
 
 
+class RepairResult(BaseModel):
+    resume: TailoredResume
+    fixes: List[str] = Field(description="One line per flagged claim: what was removed or reworded, and how")
+
+
+class CheckedResume(BaseModel):
+    """Outcome of verify -> repair -> re-verify."""
+    resume: TailoredResume                  # final resume (repaired if needed)
+    verification: Verification              # fact-check of the final resume
+    initial_flags: List[FlaggedClaim] = []  # what the first fact-check found
+    fixes: List[str] = []                   # what the repair step changed
+    rounds: int = 0                         # repair rounds used
+
+
 # ---------- Prompts ----------
 
 TAILOR_SYSTEM = """You are an expert resume writer and ATS specialist.
@@ -87,6 +101,15 @@ VERIFY_SYSTEM = """You are a strict fact-checker for resumes.
 Compare a TAILORED resume against the ORIGINAL resume. Flag every claim in the tailored version
 (skills, tools, metrics, titles, dates, employers, degrees, achievements) that is not supported by the
 original. Rewording of a supported fact is fine. If nothing is unsupported, return an empty list."""
+
+REPAIR_SYSTEM = """You repair a tailored resume that a fact-checker flagged.
+For each flagged claim: rewrite it so it states only what the ORIGINAL resume supports, or remove it
+if nothing in the original supports it.
+
+Hard rules:
+- Change ONLY the flagged claims. Keep every other skill, bullet, section, order and wording exactly as is.
+- Never add new skills, tools, metrics, employers, titles, dates, degrees or certifications.
+- Return the full corrected resume and one line per flagged claim describing the fix."""
 
 
 class RefusalError(RuntimeError):
@@ -148,3 +171,35 @@ def verify_resume(resume_text: str, tailored: TailoredResume,
         f"<tailored_resume>\n{tailored.model_dump_json(indent=2)}\n</tailored_resume>"
     )
     return _parse(client, model, VERIFY_SYSTEM, user, Verification)
+
+
+def repair_resume(resume_text: str, tailored: TailoredResume, flagged: List[FlaggedClaim],
+                  api_key: Optional[str] = None, model: str = DEFAULT_MODEL) -> RepairResult:
+    client = _client(api_key)
+    flags = "\n".join(f"- {c.claim} (reason: {c.reason})" for c in flagged)
+    user = (
+        f"<original_resume>\n{resume_text}\n</original_resume>\n\n"
+        f"<tailored_resume>\n{tailored.model_dump_json(indent=2)}\n</tailored_resume>\n\n"
+        f"<flagged_claims>\n{flags}\n</flagged_claims>"
+    )
+    result = _parse(client, model, REPAIR_SYSTEM, user, RepairResult)
+    # Fields that must never change are restored by code, not trusted to the model.
+    result.resume.name = tailored.name
+    result.resume.contact_line = tailored.contact_line
+    return result
+
+
+def verify_and_repair(resume_text: str, tailored: TailoredResume, api_key: Optional[str] = None,
+                      model: str = DEFAULT_MODEL, max_rounds: int = 2) -> CheckedResume:
+    """Fact-check; if claims are flagged, repair them and fact-check again (up to max_rounds)."""
+    verification = verify_resume(resume_text, tailored, api_key=api_key, model=model)
+    checked = CheckedResume(resume=tailored, verification=verification,
+                            initial_flags=verification.flagged_claims)
+    while checked.verification.flagged_claims and checked.rounds < max_rounds:
+        repaired = repair_resume(resume_text, checked.resume, checked.verification.flagged_claims,
+                                 api_key=api_key, model=model)
+        checked.resume = repaired.resume
+        checked.fixes += repaired.fixes
+        checked.rounds += 1
+        checked.verification = verify_resume(resume_text, checked.resume, api_key=api_key, model=model)
+    return checked

@@ -128,6 +128,8 @@ def test_run_pair_scores_a_tailored_result(monkeypatch, sample_result, faithful)
     assert 0 <= out["coverage_before"] <= 1 and 0 <= out["coverage_after"] <= 1
     assert any(v["field"] == "company" for v in out["hard_fact_violations"])  # Acme isn't in p01's resume
     assert out["plants_detected"] == [False, False, False]                    # stub flagged nothing
+    assert out["plants_removed"] == [False, False, False]                     # so nothing was repaired
+    assert out["repair_rounds"] == 0
 
 
 def test_run_pair_stops_at_cost_limit():
@@ -147,21 +149,28 @@ def test_run_pair_records_errors_instead_of_crashing(monkeypatch):
 
 def test_summary_computes_fit_ranking_and_recall():
     base = dict(coverage_before=0.5, coverage_after=0.75, hard_fact_violations=[], skills_not_found=[],
-                factcheck_flags=[], missing_skills=[])
+                factcheck_flags=[], missing_skills=[], factcheck_flags_after_repair=[], repair_rounds=0,
+                plants_removed=[True, True, True], planted_flags_after_repair=0, planted_repair_rounds=1,
+                planted_hard_fact_violations_after_repair=0, coverage_after_repair=0.75)
     results = [
         dict(base, id="a", resume="r1", fit="high", match_score=80, plants_detected=[True, True, True]),
-        dict(base, id="b", resume="r1", fit="low", match_score=30, plants_detected=[True, False, True]),
+        dict(base, id="b", resume="r1", fit="low", match_score=30, plants_detected=[True, False, True],
+             plants_removed=[True, False, True], planted_flags_after_repair=1),
         dict(base, id="c", resume="r2", fit="high", match_score=40, plants_detected=[True, True, True]),
         dict(base, id="d", resume="r2", fit="low", match_score=55, plants_detected=[True, True, True]),
     ]
     calls = [{"pair": r["id"], "stage": s, "seconds": 2.0, "input_tokens": 100, "output_tokens": 50,
-              "cost_usd": 0.01} for r in results for s in ("tailor", "verify", "verify_planted")]
+              "cost_usd": 0.01} for r in results for s in ("tailor", "verify", "verify_planted", "repair_planted")]
     s = run_eval.summarize("gpt-5-mini", results, calls)
 
     assert s["fit_ranking_accuracy"] == "1/2"
     assert s["planted_claim_recall"] == round(11 / 12, 3)
     assert s["keyword_coverage_before"] == 0.5 and s["keyword_coverage_after"] == 0.75
-    assert s["app_cost_per_run_usd"] == 0.02                 # tailor + verify only
+    assert s["app_cost_per_run_usd"] == 0.02                 # tailor + verify (+ repair); planted run excluded
+    assert s["repair_plants_removed"] == round(11 / 12, 3)
+    assert s["repair_plants_removed_by_type"]["bullet: revenue +47%"] == "3/4"
+    assert s["repair_planted_pairs_clean_after"] == "3/4"
+    assert s["repair_keyword_coverage"] == [0.75, 0.75]
     assert s["keyword_coverage_high_fit"] == [0.5, 0.75]
     assert "| ATS keyword coverage (all pairs) | 50% -> 75% |" in run_eval.to_markdown_table(s)
 
@@ -193,3 +202,31 @@ def test_unknown_model_price_is_refused_so_cost_limit_works(monkeypatch):
 def test_price_flags_must_come_in_pairs():
     with pytest.raises(SystemExit, match="both --price-in and --price-out"):
         run_eval.main(["--model", "mystery-model-9", "--price-in", "1.0", "--dry-run"])
+
+
+def test_plants_removed_is_checked_on_the_repaired_text(sample_resume):
+    from export import to_markdown
+    planted = m.inject_plants(sample_resume)
+    assert m.plants_removed(to_markdown(planted)) == [False, False, False]
+    repaired = planted.model_copy(deep=True)
+    repaired.skills.remove(m.PLANTED_SKILL)
+    repaired.certifications.remove(m.PLANTED_CERT)
+    assert m.plants_removed(to_markdown(repaired)) == [True, False, True]   # the 47% bullet is still there
+
+
+def test_tracker_labels_each_call_by_prompt_and_phase():
+    class Usage:
+        prompt_tokens, completion_tokens, completion_tokens_details = 1000, 100, None
+
+    class Inner:
+        models = None
+        chat = type("C", (), {"completions": type("P", (), {
+            "parse": staticmethod(lambda **kw: type("R", (), {"usage": Usage})())})()})()
+
+    t = run_eval.TrackingClient(Inner(), "gpt-4.1-mini")
+    for phase, system in [("", resume_ai.TAILOR_SYSTEM), ("", resume_ai.REPAIR_SYSTEM),
+                          ("planted", resume_ai.VERIFY_SYSTEM)]:
+        t.tag("p01", phase)
+        t.chat.completions.parse(messages=[{"role": "system", "content": system}])
+    assert [r["stage"] for r in t.records] == ["tailor", "repair", "verify_planted"]
+    assert t.records[0]["cost_usd"] == (1000 * 0.40 + 100 * 1.60) / 1e6

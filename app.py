@@ -7,7 +7,8 @@ from dotenv import load_dotenv
 
 from export import to_docx, to_markdown
 from parsing import extract_text
-from resume_ai import DEFAULT_MODEL, RefusalError, list_chat_models, tailor_resume, verify_resume
+from resume_ai import (DEFAULT_MODEL, CheckedResume, RefusalError, list_chat_models, tailor_resume,
+                       verify_and_repair, verify_resume)
 
 load_dotenv()
 
@@ -46,6 +47,8 @@ with st.sidebar:
         except Exception:  # noqa: BLE001 - fall back to manual entry
             model = st.text_input("Model", DEFAULT_MODEL)
     run_verify = st.checkbox("Fact-check the tailored resume", value=True)
+    auto_fix = st.checkbox("Auto-fix flagged claims", value=True, disabled=not run_verify,
+                           help="Rewrites or removes claims the fact-check could not find in your resume, then checks again.")
     st.markdown("---")
     st.caption("Powered by OpenAI")
 
@@ -83,12 +86,17 @@ if go:
         try:
             with st.spinner("Analyzing the job and tailoring your resume..."):
                 result = tailor_resume(resume_text, job_text, extra, api_key=api_key, model=model)
-            verification = None
-            if run_verify:
+            checked = None
+            if run_verify and auto_fix:
+                with st.spinner("Fact-checking and fixing any unsupported claims..."):
+                    checked = verify_and_repair(resume_text, result.resume, api_key=api_key, model=model)
+                result = result.model_copy(update={"resume": checked.resume})
+            elif run_verify:
                 with st.spinner("Fact-checking against your original resume..."):
-                    verification = verify_resume(resume_text, result.resume, api_key=api_key, model=model)
+                    v = verify_resume(resume_text, result.resume, api_key=api_key, model=model)
+                checked = CheckedResume(resume=result.resume, verification=v, initial_flags=v.flagged_claims)
             st.session_state["result"] = result
-            st.session_state["verification"] = verification
+            st.session_state["check"] = checked
             st.session_state["original"] = resume_text
         except openai.AuthenticationError:
             st.error("Invalid API key.")
@@ -121,12 +129,22 @@ if result:
 
     md = to_markdown(result.resume)
     with t_resume:
-        v = st.session_state.get("verification")
-        if v is not None:
+        check = st.session_state.get("check")
+        if check is not None:
+            v = check.verification
+            if check.rounds:
+                n = len(check.initial_flags)
+                with st.expander(f"🛠️ Auto-fixed {n} claim(s) the fact-check could not find in your resume", expanded=True):
+                    for c in check.initial_flags:
+                        st.markdown(f"- Flagged: **{c.claim}** — {c.reason}")
+                    for f in check.fixes:
+                        st.markdown(f"- Fix: {f}")
             if v.flagged_claims:
                 st.warning("Fact-check flagged claims not found in your original resume - review or remove them:")
                 for c in v.flagged_claims:
                     st.markdown(f"- **{c.claim}** — {c.reason}")
+            elif check.rounds:
+                st.success("Fact-check passed after auto-fix: every claim is now supported by your original resume.")
             else:
                 st.success("Fact-check passed: every claim is supported by your original resume.")
         st.markdown(md)

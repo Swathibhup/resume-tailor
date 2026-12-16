@@ -68,6 +68,7 @@ class FakeCompletions:
     def __init__(self):
         self.calls = []
         self.parsed = None
+        self.queue = []          # if set, each call returns the next item (for multi-call flows)
         self.refusal = None
         self.error = None
 
@@ -75,7 +76,8 @@ class FakeCompletions:
         self.calls.append(kwargs)
         if self.error is not None:
             raise self.error
-        message = SimpleNamespace(parsed=self.parsed, refusal=self.refusal)
+        parsed = self.queue.pop(0) if self.queue else self.parsed
+        message = SimpleNamespace(parsed=parsed, refusal=self.refusal)
         return SimpleNamespace(choices=[SimpleNamespace(message=message)])
 
 
