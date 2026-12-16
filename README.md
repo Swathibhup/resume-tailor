@@ -1,6 +1,10 @@
 # Resume Tailor
 
 [![tests](https://github.com/Swathibhup/resume-tailor/actions/workflows/tests.yml/badge.svg)](https://github.com/Swathibhup/resume-tailor/actions/workflows/tests.yml)
+[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://swathibhup-resume-tailor.streamlit.app)
+
+**Live demo:** https://swathibhup-resume-tailor.streamlit.app (bring your own OpenAI API key; it is used only
+for your session and never stored. If the app is asleep, click the wake-up button and wait about 30 seconds.)
 
 Tailors your resume to a job posting using OpenAI models. The resume and job description are sent in full
 (no RAG needed at this size).
@@ -102,9 +106,11 @@ keyword lists labeled by one person.
 
 ## Deploy (Streamlit Community Cloud)
 
+Live at https://swathibhup-resume-tailor.streamlit.app. To deploy your own copy:
+
 1. Sign in at https://share.streamlit.io with GitHub.
-2. **Create app** → pick this repository, branch `main`, main file `app.py` → **Deploy**.
-3. Leave **Secrets** empty.
+2. **Create app** → pick this repository, branch `main`, main file `app.py`.
+3. **Advanced settings** → Python 3.12 (the version CI tests), and leave **Secrets** empty → **Deploy**.
 
 ## Files
 
