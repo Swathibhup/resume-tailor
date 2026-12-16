@@ -1,0 +1,7 @@
+# Safe defaults for the public deployment (no secrets here - this file is committed).
+[server]
+maxUploadSize = 5            # MB; resumes are small, so larger uploads are refused
+enableXsrfProtection = true
+
+[browser]
+gatherUsageStats = false

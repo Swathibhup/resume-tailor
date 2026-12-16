@@ -12,9 +12,17 @@ from resume_ai import (DEFAULT_MODEL, CheckedResume, RefusalError, list_chat_mod
 
 load_dotenv()
 
+# Input limits keep each run small and cheap and protect the shared free server.
+MAX_RESUME_CHARS = 20_000      # ~8 pages of text
+MAX_JOB_CHARS = 15_000
+MAX_PREFERENCES_CHARS = 300
+
 st.set_page_config(page_title="Resume Tailor", page_icon="📄", layout="wide")
 st.title("📄 Resume Tailor")
 st.caption("Tailor your resume to a job posting. Uses only facts from your resume - nothing is invented.")
+st.info("🔒 **Privacy:** your resume and the job description are sent to OpenAI using **your own API key** "
+        "to generate the result. This app does not save your files, text or key; they are cleared when you "
+        "close the page.")
 
 # ---------- Sidebar: API key ----------
 with st.sidebar:
@@ -71,7 +79,8 @@ with col2:
         "Paste the job posting (from LinkedIn, Indeed, Naukri, company site, etc.)", height=390
     )
 
-extra = st.text_input("Optional preferences (e.g. 'keep it to one page', 'emphasize leadership')")
+extra = st.text_input("Optional preferences (e.g. 'keep it to one page', 'emphasize leadership')",
+                      max_chars=MAX_PREFERENCES_CHARS)
 
 go = st.button("✨ Tailor my resume", type="primary", use_container_width=True)
 
@@ -82,6 +91,12 @@ if go:
         st.error("Please provide your resume (at least a few lines).")
     elif len(job_text.strip()) < 100:
         st.error("Please paste the full job description.")
+    elif len(resume_text) > MAX_RESUME_CHARS:
+        st.error(f"Your resume is too long ({len(resume_text):,} characters; the limit is {MAX_RESUME_CHARS:,}). "
+                 "Please shorten it.")
+    elif len(job_text) > MAX_JOB_CHARS:
+        st.error(f"The job description is too long ({len(job_text):,} characters; the limit is {MAX_JOB_CHARS:,}). "
+                 "Please paste only the posting.")
     else:
         try:
             with st.spinner("Analyzing the job and tailoring your resume..."):

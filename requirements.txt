@@ -1,6 +1,8 @@
-openai
-streamlit
-pypdf
-python-docx
-python-dotenv
-pydantic
+# Pinned to the versions the test suite passes with, so the live demo cannot break
+# when a library releases an update. Upgrade deliberately: bump, run pytest, push.
+openai==3.66.0
+streamlit==1.68.0
+pypdf==7.3.0
+python-docx==1.2.0
+python-dotenv==1.2.4
+pydantic==2.14.4

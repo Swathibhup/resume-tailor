@@ -92,6 +92,14 @@ keyword lists labeled by one person.
 - **Hosted:** do **not** set `OPENAI_API_KEY` or `USE_ENV_KEY` on the server. Each visitor pastes their own key
   in the sidebar; it lives only in their session and is never stored.
 
+### Public-deployment hardening
+
+- Visitors must enter their own OpenAI key; the server key is used only when `USE_ENV_KEY=1` (local only)
+- Uploads limited to 5 MB (`.streamlit/config.toml`); resume and job text capped at 20,000 / 15,000 characters,
+  checked on the server before any API call
+- Privacy note in the app: inputs go to OpenAI with the visitor's key and are not saved by the app
+- Dependencies pinned to tested versions in `requirements.txt`, so a library release cannot break the live demo
+
 ## Deploy (Streamlit Community Cloud)
 
 1. Sign in at https://share.streamlit.io with GitHub.

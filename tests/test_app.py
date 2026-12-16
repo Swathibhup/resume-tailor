@@ -136,3 +136,36 @@ def test_claims_still_flagged_after_repair_are_warned(monkeypatch, sample_result
 
     assert calls["repair"] == 2                                              # max_rounds, then stop
     assert any("Fact-check flagged" in w.value for w in at.warning)
+
+
+# ---------- public-deployment hardening ----------
+
+@pytest.mark.parametrize("field, message", [
+    ("resume", "Your resume is too long"),
+    ("job", "The job description is too long"),
+])
+def test_oversized_inputs_are_rejected_before_any_api_call(monkeypatch, field, message):
+    monkeypatch.setattr(resume_ai, "tailor_resume", lambda *a, **k: pytest.fail("API must not be called"))
+    huge = "Experienced test manager. " * 1000                       # 26,000 characters
+    at = run_app(monkeypatch)
+    at.sidebar.text_input[0].input("sk-visitor-key")
+    at.text_area[0].input(huge if field == "resume" else LONG_RESUME)
+    at.text_area[1].input(huge if field == "job" else LONG_JOB)
+    at.button[0].click().run()
+    assert message in at.error[0].value
+
+
+def test_privacy_note_is_shown(monkeypatch):
+    at = run_app(monkeypatch)
+    assert any("does not save your files" in i.value for i in at.info)
+
+
+def test_upload_limit_and_pinned_dependencies():
+    import tomllib
+    root = Path(__file__).resolve().parents[1]
+    config = tomllib.loads((root / ".streamlit" / "config.toml").read_text(encoding="utf-8"))
+    assert config["server"]["maxUploadSize"] <= 10
+    reqs = [l for l in (root / "requirements.txt").read_text().splitlines() if l and not l.startswith("#")]
+    assert reqs and all("==" in r for r in reqs), "every runtime dependency must be pinned"
+    assert not (root / ".streamlit" / "secrets.toml").exists() or ".streamlit/secrets.toml" in \
+        (root / ".gitignore").read_text()
