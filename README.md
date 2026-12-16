@@ -1,5 +1,7 @@
 # Resume Tailor
 
+[![tests](https://github.com/Swathibhup/resume-tailor/actions/workflows/tests.yml/badge.svg)](https://github.com/Swathibhup/resume-tailor/actions/workflows/tests.yml)
+
 Tailors your resume to a job posting using OpenAI models. The resume and job description are sent in full
 (no RAG needed at this size).
 
@@ -31,7 +33,9 @@ Then open http://localhost:8501.
 .\.venv\Scripts\python -m pytest
 ```
 
-35 offline tests run in about 5 seconds and need no API key. A fake OpenAI client
+35 offline tests run in about 5 seconds and need no API key. GitHub Actions
+([.github/workflows/tests.yml](.github/workflows/tests.yml)) runs them on Python 3.11 and 3.12 for every push
+and pull request, with no secrets configured. A fake OpenAI client
 (`tests/conftest.py`) records each request and returns canned answers, so the LLM code is tested
 for free and with the same result every run.
 
