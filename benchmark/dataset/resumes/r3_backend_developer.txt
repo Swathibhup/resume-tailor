@@ -1,0 +1,22 @@
+Priya Nair
+priya.nair@example.com | 555-0103 | Seattle, WA
+
+SUMMARY
+Backend Developer with 6 years of experience building Java microservices for logistics and payments platforms.
+
+SKILLS
+Java, Spring Boot, REST APIs, Microservices, PostgreSQL, MySQL, Redis, Kafka, Docker, AWS (EC2, S3, RDS, ECS), JUnit, Git, CI/CD
+
+EXPERIENCE
+Software Engineer II - Cascade Freight Systems, Seattle, WA | 2021 - Present
+- Designed Spring Boot microservices for shipment tracking handling 2 million events per day through Kafka.
+- Cut average API response time from 400 ms to 120 ms with Redis caching.
+- Deployed services as Docker containers on AWS ECS with automated CI/CD pipelines.
+- Wrote JUnit tests that raised service code coverage to 85%.
+
+Software Engineer - PayStream Labs, Portland, OR | 2018 - 2021
+- Built REST APIs in Java for merchant onboarding and payment reconciliation.
+- Migrated reporting tables from MySQL to PostgreSQL with zero downtime.
+
+EDUCATION
+B.E. in Information Technology - Pune University | 2014 - 2018

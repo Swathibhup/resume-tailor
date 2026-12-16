@@ -1,0 +1,17 @@
+Senior Java Backend Engineer - Meridian Payments
+
+About the role
+Build reliable, high-throughput payment services.
+
+Responsibilities
+- Design and build Java Spring Boot microservices and REST APIs.
+- Work with event streaming using Kafka.
+- Optimize performance with caching (Redis) and SQL tuning on PostgreSQL.
+- Deploy to AWS using Docker and CI/CD pipelines.
+- Write unit and integration tests with JUnit.
+
+Requirements
+- 5+ years of backend development in Java.
+- Spring Boot, microservices, Kafka, PostgreSQL.
+- AWS and Docker experience.
+- Payments or fintech experience is a plus.

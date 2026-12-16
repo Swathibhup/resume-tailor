@@ -1,0 +1,21 @@
+Wei Zhang
+wei.zhang@example.com | 555-0105 | San Jose, CA
+
+SUMMARY
+Machine Learning Engineer with 3 years of experience building NLP models and putting them into production.
+
+SKILLS
+Python, PyTorch, scikit-learn, Hugging Face Transformers, NLP, Text classification, Embeddings, FastAPI, Docker, SQL, Git, MLflow
+
+EXPERIENCE
+Machine Learning Engineer - Helix Support AI, San Jose, CA | 2022 - Present
+- Fine-tuned a BERT text classifier in PyTorch to route support tickets, reaching 91% accuracy.
+- Built a semantic search feature over 200,000 help articles using sentence embeddings.
+- Served models through FastAPI in Docker and tracked experiments in MLflow.
+
+Data Science Intern - Orchard Analytics, Palo Alto, CA | 2021 - 2022
+- Trained scikit-learn models to predict customer churn.
+- Cleaned and labeled 30,000 text records for model training.
+
+EDUCATION
+M.S. in Computer Science - San Jose State University | 2019 - 2021

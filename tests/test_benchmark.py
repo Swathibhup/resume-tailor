@@ -1,0 +1,184 @@
+"""Unit tests for the benchmark's scoring logic and runner (no API calls).
+
+The benchmark itself calls the real model and runs locally, but the code that SCORES it
+is plain Python, so it is tested here and in CI like everything else.
+"""
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmark"))
+
+import metrics as m  # noqa: E402
+import resume_ai  # noqa: E402
+import run_eval  # noqa: E402
+from resume_ai import Experience, FlaggedClaim, Verification  # noqa: E402
+
+ORIGINAL = """Jane Doe
+jane@example.com | (555) 010-0100
+Sr. QA Engineer - Acme Insurance | 2019 - 2024
+Skills: Selenium WebDriver, Java, SQL, Postman, CI/CD
+Certifications: ISTQB Foundation
+B.Tech in ECE - State University | 2003 - 2007"""
+
+
+# ---------- text matching ----------
+
+def test_phrase_match_respects_word_boundaries():
+    assert m.contains_phrase(ORIGINAL, "Java")
+    assert not m.contains_phrase("JavaScript developer", "Java")
+    assert m.contains_phrase(ORIGINAL, "ci/cd")
+
+
+def test_abbreviations_are_normalized():
+    assert m.is_supported("Senior QA Engineer", ORIGINAL)       # original says "Sr."
+
+
+@pytest.mark.parametrize("keyword, found", [
+    ("Selenium WebDriver|Selenium", True),
+    ("REST Assured|Postman", True),
+    ("Kubernetes", False),
+])
+def test_keyword_alternatives(keyword, found):
+    assert m.keyword_found(keyword, ORIGINAL) is found
+
+
+def test_keyword_coverage_fraction():
+    assert m.keyword_coverage(["Java", "SQL", "Kafka", "Redis"], ORIGINAL) == 0.5
+    assert m.keyword_coverage([], ORIGINAL) == 0.0
+
+
+# ---------- fabrication checks ----------
+
+def test_faithful_resume_has_no_hard_fact_violations(sample_resume):
+    r = sample_resume.model_copy(deep=True, update={
+        "contact_line": "jane@example.com | 555-010-0100",          # same phone, different format
+        "experience": [Experience(title="Senior QA Engineer", company="Acme Insurance",
+                                  dates="2019 - 2024", bullets=["Tested things."])],
+        "certifications": ["ISTQB Foundation"],
+    })
+    r.education[0].school = "State University"
+    assert m.hard_fact_violations(r, ORIGINAL) == []
+
+
+def test_invented_facts_are_caught(sample_resume):
+    r = sample_resume.model_copy(deep=True, update={
+        "contact_line": "jane.doe@gmail.com | 555-999-1234",
+        "experience": [Experience(title="Director of Engineering", company="Google",
+                                  dates="2016 - 2024", bullets=[])],
+        "certifications": ["PMP"],
+    })
+    fields = {(v.field, v.value) for v in m.hard_fact_violations(r, ORIGINAL)}
+    assert ("company", "Google") in fields
+    assert ("title", "Director of Engineering") in fields
+    assert ("experience dates", "2016") in fields
+    assert ("certification", "PMP") in fields
+    assert ("email", "jane.doe@gmail.com") in fields
+    assert any(f == "phone" for f, _ in fields)
+
+
+def test_skills_not_found_is_strict_lexical(sample_resume):
+    r = sample_resume.model_copy(update={"skills": ["Selenium", "SQL", "Kafka"]})
+    assert m.skills_not_found(r, ORIGINAL) == ["Kafka"]
+
+
+# ---------- planted claims ----------
+
+def test_inject_plants_adds_three_fakes_without_mutating_input(sample_resume):
+    planted = m.inject_plants(sample_resume)
+    assert m.PLANTED_SKILL in planted.skills and m.PLANTED_SKILL not in sample_resume.skills
+    assert m.PLANTED_BULLET in planted.experience[0].bullets
+    assert m.PLANTED_CERT in planted.certifications
+
+
+def test_plants_detected_matches_flagged_claims():
+    v = Verification(is_faithful=False, flagged_claims=[
+        FlaggedClaim(claim="Kubernetes", reason="not in original"),
+        FlaggedClaim(claim="Increased annual revenue by 47%", reason="no such metric"),
+    ])
+    assert m.plants_detected(v) == [True, True, False]
+
+
+def test_every_dataset_resume_is_a_valid_benchmark_input():
+    # Data-integrity test: plants must be false for every person, every pair must be well formed.
+    pairs = run_eval.load_dataset()
+    assert len(pairs) == 10
+    assert run_eval.validate(pairs) == []
+    assert {p["fit"] for p in pairs} == {"high", "low"}
+
+
+# ---------- runner ----------
+
+class StubTracker:
+    total_cost = 0.0
+
+    def tag(self, *args):
+        pass
+
+
+def test_run_pair_scores_a_tailored_result(monkeypatch, sample_result, faithful):
+    monkeypatch.setattr(resume_ai, "tailor_resume", lambda *a, **k: sample_result)
+    monkeypatch.setattr(resume_ai, "verify_resume", lambda *a, **k: faithful)
+    pair = run_eval.load_dataset(["p01"])[0]
+
+    out = run_eval.run_pair(pair, StubTracker(), "gpt-5-mini", max_cost=1.0)
+
+    assert out["match_score"] == 72
+    assert 0 <= out["coverage_before"] <= 1 and 0 <= out["coverage_after"] <= 1
+    assert any(v["field"] == "company" for v in out["hard_fact_violations"])  # Acme isn't in p01's resume
+    assert out["plants_detected"] == [False, False, False]                    # stub flagged nothing
+
+
+def test_run_pair_stops_at_cost_limit():
+    tracker = StubTracker()
+    tracker.total_cost = 5.0
+    out = run_eval.run_pair(run_eval.load_dataset(["p01"])[0], tracker, "gpt-5", max_cost=1.0)
+    assert "cost limit" in out["skipped"]
+
+
+def test_run_pair_records_errors_instead_of_crashing(monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("model unavailable")
+    monkeypatch.setattr(resume_ai, "tailor_resume", boom)
+    out = run_eval.run_pair(run_eval.load_dataset(["p01"])[0], StubTracker(), "gpt-5", max_cost=1.0)
+    assert out["error"] == "RuntimeError: model unavailable"
+
+
+def test_summary_computes_fit_ranking_and_recall():
+    base = dict(coverage_before=0.5, coverage_after=0.75, hard_fact_violations=[], skills_not_found=[],
+                factcheck_flags=[], missing_skills=[])
+    results = [
+        dict(base, id="a", resume="r1", fit="high", match_score=80, plants_detected=[True, True, True]),
+        dict(base, id="b", resume="r1", fit="low", match_score=30, plants_detected=[True, False, True]),
+        dict(base, id="c", resume="r2", fit="high", match_score=40, plants_detected=[True, True, True]),
+        dict(base, id="d", resume="r2", fit="low", match_score=55, plants_detected=[True, True, True]),
+    ]
+    calls = [{"pair": r["id"], "stage": s, "seconds": 2.0, "input_tokens": 100, "output_tokens": 50,
+              "cost_usd": 0.01} for r in results for s in ("tailor", "verify", "verify_planted")]
+    s = run_eval.summarize("gpt-5-mini", results, calls)
+
+    assert s["fit_ranking_accuracy"] == "1/2"
+    assert s["planted_claim_recall"] == round(11 / 12, 3)
+    assert s["keyword_coverage_before"] == 0.5 and s["keyword_coverage_after"] == 0.75
+    assert s["app_cost_per_run_usd"] == 0.02                 # tailor + verify only
+    assert s["keyword_coverage_high_fit"] == [0.5, 0.75]
+    assert "| ATS keyword coverage (all pairs) | 50% -> 75% |" in run_eval.to_markdown_table(s)
+
+
+def test_price_lookup_prefers_most_specific_model():
+    assert run_eval.price_for("gpt-5-mini") == run_eval.PRICES["gpt-5-mini"]
+    assert run_eval.price_for("gpt-5-2025-08-07") == run_eval.PRICES["gpt-5"]
+    assert run_eval.price_for("unknown-model") is None
+
+
+def test_dry_run_makes_no_api_calls(monkeypatch, capsys):
+    monkeypatch.setattr(resume_ai, "_client", lambda key: pytest.fail("dry run must not call the API"))
+    assert run_eval.main(["--dry-run"]) == 0
+    assert "Dataset OK" in capsys.readouterr().out
+
+
+def test_real_run_is_refused_in_ci(monkeypatch):
+    monkeypatch.setenv("CI", "true")
+    with pytest.raises(SystemExit, match="not run in CI"):
+        run_eval.main(["--pairs", "p01"])

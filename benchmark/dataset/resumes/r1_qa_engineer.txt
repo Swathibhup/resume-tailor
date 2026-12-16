@@ -1,0 +1,23 @@
+Maria Lopez
+maria.lopez@example.com | 555-0101 | Austin, TX
+
+SUMMARY
+QA Engineer with 7 years of experience testing insurance and banking web applications. Strong in manual and automated testing, SQL data validation and Agile delivery.
+
+SKILLS
+Selenium WebDriver, Java, TestNG, Postman, REST API testing, SQL, Oracle, Jira, ALM, Git, Jenkins, Agile/Scrum, Regression testing, Test planning
+
+EXPERIENCE
+Senior QA Engineer - Lakeside Mutual Insurance, Austin, TX | 2021 - Present
+- Built a Selenium WebDriver and TestNG regression suite of 600 tests for the policy administration portal.
+- Automated REST API tests in Postman and ran them nightly in Jenkins.
+- Validated claims data with SQL queries against Oracle databases.
+- Mentored 3 junior testers and reviewed their test cases.
+
+QA Analyst - Pioneer Community Bank, Dallas, TX | 2017 - 2021
+- Wrote test plans and test cases from user stories for online banking features.
+- Performed functional, regression and user acceptance testing each sprint.
+- Logged and tracked defects in Jira and ALM.
+
+EDUCATION
+B.S. in Computer Science - University of North Texas | 2013 - 2017

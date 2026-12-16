@@ -1,0 +1,17 @@
+QA Engineer, Generative AI - Lumen Assist
+
+About the role
+Help us test and evaluate LLM-powered assistants before they reach customers.
+
+Responsibilities
+- Design evaluation datasets and test plans for LLM and RAG features.
+- Measure hallucination, answer accuracy and safety with automated LLM evaluation pipelines.
+- Write Python test automation with pytest.
+- Red-team prompts for prompt injection and unsafe outputs.
+- Work with ML engineers to triage model regressions.
+
+Requirements
+- 3+ years in QA or test automation.
+- Python and pytest.
+- Hands-on experience with LLMs, prompt engineering and RAG.
+- Familiarity with LLM evaluation frameworks such as Ragas or DeepEval.

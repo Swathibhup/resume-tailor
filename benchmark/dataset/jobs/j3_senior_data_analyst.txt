@@ -1,0 +1,16 @@
+Senior Data Analyst - Cobalt Commerce
+
+About the role
+Own analytics for our online store and help leaders make data-driven decisions.
+
+Responsibilities
+- Build and maintain dashboards in Tableau or Power BI.
+- Write complex SQL to analyze customer behavior, retention and revenue.
+- Design and evaluate A/B tests and present findings to stakeholders.
+- Automate recurring reports with Python.
+
+Requirements
+- 4+ years of data analysis experience, ideally in retail or e-commerce.
+- Advanced SQL and strong statistics.
+- Python (pandas) for analysis and automation.
+- Excellent communication with non-technical stakeholders.

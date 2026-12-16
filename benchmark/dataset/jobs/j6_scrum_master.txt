@@ -1,0 +1,16 @@
+Scrum Master / Agile Project Manager - Bluebird Health Tech
+
+About the role
+Lead Agile delivery for our healthcare software teams.
+
+Responsibilities
+- Facilitate sprint planning, daily stand-ups, reviews and retrospectives.
+- Remove impediments and track risks and dependencies.
+- Manage stakeholders and report delivery status to leadership.
+- Maintain backlogs and roadmaps in Jira and Confluence.
+
+Requirements
+- 5+ years managing software projects using Scrum or Kanban.
+- PMP or Certified ScrumMaster certification.
+- Healthcare IT experience preferred.
+- Budget and vendor management experience.

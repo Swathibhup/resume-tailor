@@ -1,0 +1,25 @@
+Thomas Reed
+thomas.reed@example.com | 555-0104 | Atlanta, GA
+
+SUMMARY
+IT Project Manager with 9 years of experience delivering healthcare software projects on time and within budget.
+
+SKILLS
+Project management, Agile, Scrum, Kanban, Jira, Confluence, MS Project, Risk management, Budget tracking, Stakeholder management, Vendor management
+
+CERTIFICATIONS
+PMP - Project Management Professional
+
+EXPERIENCE
+IT Project Manager - Peachtree Health Network, Atlanta, GA | 2019 - Present
+- Managed 4 concurrent Agile projects with a combined budget of 3.2 million dollars.
+- Ran sprint planning, daily stand-ups and retrospectives for two Scrum teams of 8.
+- Delivered the patient portal upgrade two weeks ahead of schedule.
+- Tracked risks and dependencies in Jira and Confluence and reported status to executives.
+
+Project Coordinator - Summit Medical Software, Atlanta, GA | 2015 - 2019
+- Coordinated releases across development, QA and support teams.
+- Maintained project schedules in MS Project and managed vendor contracts.
+
+EDUCATION
+B.B.A. in Management Information Systems - Georgia State University | 2011 - 2015

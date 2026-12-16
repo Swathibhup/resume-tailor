@@ -19,3 +19,6 @@ output/
 
 # Test cache
 .pytest_cache/
+
+# Benchmark raw results (summary_*.md is committed)
+benchmark/results/*.json

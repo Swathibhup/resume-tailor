@@ -1,0 +1,17 @@
+Software Development Engineer in Test (SDET) - Harborview Insurance
+
+About the role
+We are looking for an SDET to grow our test automation for policy and claims applications.
+
+Responsibilities
+- Design and maintain automated UI tests with Selenium WebDriver in Java.
+- Build automated API tests for REST services.
+- Run tests in CI/CD pipelines (Jenkins or GitHub Actions).
+- Validate data with SQL and report defects in Jira.
+- Take part in Agile ceremonies and review test plans.
+
+Requirements
+- 4+ years in software testing, including 2+ years of test automation.
+- Strong Java and Selenium WebDriver skills; TestNG or JUnit.
+- Experience with Postman or REST Assured.
+- Insurance or financial services domain experience is a plus.

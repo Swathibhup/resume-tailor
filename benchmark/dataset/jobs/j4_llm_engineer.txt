@@ -1,0 +1,16 @@
+Machine Learning Engineer, LLM Applications - Verity Labs
+
+About the role
+Build production LLM features including retrieval-augmented generation and fine-tuned models.
+
+Responsibilities
+- Build RAG pipelines with embeddings and vector databases.
+- Fine-tune and evaluate transformer models with PyTorch and Hugging Face.
+- Deploy model APIs with FastAPI and Docker.
+- Monitor model quality and track experiments with MLflow.
+
+Requirements
+- 3+ years of machine learning engineering.
+- Python, PyTorch, Hugging Face Transformers.
+- Experience with LLMs, embeddings, vector databases and RAG.
+- NLP background; MLOps experience is a plus.

@@ -1,0 +1,22 @@
+Daniel Kim
+daniel.kim@example.com | 555-0102 | Chicago, IL
+
+SUMMARY
+Data Analyst with 5 years of experience turning retail and e-commerce data into dashboards and business recommendations.
+
+SKILLS
+SQL, PostgreSQL, Python, pandas, Excel, Tableau, Power BI, A/B testing, Statistics, Data cleaning, Stakeholder reporting
+
+EXPERIENCE
+Data Analyst - Northwind Retail, Chicago, IL | 2020 - Present
+- Built 15 Tableau dashboards tracking sales, inventory and customer retention for regional managers.
+- Wrote SQL queries in PostgreSQL to combine point-of-sale and loyalty data.
+- Designed and analyzed A/B tests for email campaigns, lifting click-through rate by 12%.
+- Automated weekly reporting with Python and pandas, saving 6 hours per week.
+
+Junior Analyst - BrightCart Online, Chicago, IL | 2019 - 2020
+- Cleaned and reconciled order data in Excel and Python.
+- Produced monthly Power BI reports for the marketing team.
+
+EDUCATION
+B.A. in Economics - Loyola University Chicago | 2015 - 2019

@@ -1,0 +1,16 @@
+Generative AI Engineer - Atlas Knowledge Systems
+
+About the role
+Design and ship LLM applications for enterprise document search.
+
+Responsibilities
+- Build retrieval-augmented generation (RAG) systems over enterprise documents.
+- Create embeddings pipelines and use vector databases such as FAISS or Pinecone.
+- Develop prompt engineering strategies and LLM evaluation for accuracy and hallucination.
+- Build Python APIs with FastAPI and deploy them in Docker.
+
+Requirements
+- 2+ years building ML or NLP systems in Python.
+- Experience with LLMs (OpenAI or open-source), embeddings and semantic search.
+- Hugging Face Transformers or LangChain.
+- Experience with LLM evaluation and guardrails is a plus.

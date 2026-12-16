@@ -1,0 +1,24 @@
+{
+  "_about": "Synthetic benchmark: fictional people and companies only. Each resume is paired with one good-fit ('high') and one stretch ('low') job. Keywords are hand-labeled ATS terms per job; 'a|b' means either form counts.",
+  "jobs": {
+    "j1_sdet": ["Selenium WebDriver|Selenium", "Java", "REST API|API testing|API tests", "CI/CD|continuous integration", "Jenkins|GitHub Actions", "SQL", "Jira", "Agile", "TestNG|JUnit", "Postman|REST Assured", "test automation|automated tests|automated testing", "insurance"],
+    "j2_genai_qa": ["LLM|large language model", "RAG|retrieval-augmented", "evaluation", "hallucination", "Python", "pytest", "prompt engineering", "prompt injection", "red-team|red team|red-teaming", "test automation|automated testing", "Ragas|DeepEval", "test plans|test planning"],
+    "j3_senior_data_analyst": ["Tableau", "Power BI", "SQL", "A/B test|A/B tests|A/B testing", "Python", "pandas", "dashboard|dashboards", "retention", "statistics", "stakeholder|stakeholders", "e-commerce|ecommerce", "retail"],
+    "j4_llm_engineer": ["RAG|retrieval-augmented", "embeddings", "vector database|vector databases", "PyTorch", "Hugging Face", "fine-tune|fine-tuned|fine-tuning", "FastAPI", "Docker", "MLflow", "LLM|large language model", "NLP", "transformer|transformers"],
+    "j5_java_backend": ["Java", "Spring Boot", "microservices", "REST API|REST APIs", "Kafka", "Redis", "PostgreSQL", "AWS", "Docker", "CI/CD", "JUnit", "payments|payment|fintech"],
+    "j6_scrum_master": ["Scrum", "Kanban", "sprint planning", "stand-up|stand-ups", "retrospective|retrospectives", "Jira", "Confluence", "stakeholder|stakeholders", "risk|risks|risk management", "PMP|Certified ScrumMaster", "healthcare", "budget"],
+    "j7_genai_engineer": ["RAG|retrieval-augmented", "embeddings", "vector database|vector databases|FAISS|Pinecone", "prompt engineering", "LLM|large language model", "evaluation", "hallucination", "FastAPI", "Docker", "Python", "semantic search", "Hugging Face|LangChain"]
+  },
+  "pairs": [
+    {"id": "p01", "resume": "r1_qa_engineer",       "job": "j1_sdet",                "fit": "high"},
+    {"id": "p02", "resume": "r1_qa_engineer",       "job": "j2_genai_qa",            "fit": "low"},
+    {"id": "p03", "resume": "r2_data_analyst",      "job": "j3_senior_data_analyst", "fit": "high"},
+    {"id": "p04", "resume": "r2_data_analyst",      "job": "j4_llm_engineer",        "fit": "low"},
+    {"id": "p05", "resume": "r3_backend_developer", "job": "j5_java_backend",        "fit": "high"},
+    {"id": "p06", "resume": "r3_backend_developer", "job": "j7_genai_engineer",      "fit": "low"},
+    {"id": "p07", "resume": "r4_project_manager",   "job": "j6_scrum_master",        "fit": "high"},
+    {"id": "p08", "resume": "r4_project_manager",   "job": "j1_sdet",                "fit": "low"},
+    {"id": "p09", "resume": "r5_ml_engineer",       "job": "j7_genai_engineer",      "fit": "high"},
+    {"id": "p10", "resume": "r5_ml_engineer",       "job": "j5_java_backend",        "fit": "low"}
+  ]
+}
