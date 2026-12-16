@@ -24,6 +24,24 @@ copy .env.example .env   # then add your OpenAI key to .env
 
 Then open http://localhost:8501.
 
+## Tests
+
+```powershell
+.\.venv\Scripts\pip install -r requirements-dev.txt
+.\.venv\Scripts\python -m pytest
+```
+
+35 offline tests run in about 5 seconds and need no API key. A fake OpenAI client
+(`tests/conftest.py`) records each request and returns canned answers, so the LLM code is tested
+for free and with the same result every run.
+
+| File | What it covers |
+|---|---|
+| `tests/test_resume_ai.py` | Prompt, model and schema sent to OpenAI; no-fabrication rules in the system prompt; refusals, empty and cut-off responses; model filtering; schema validation |
+| `tests/test_parsing.py` | PDF, DOCX (including tables), TXT/MD extraction; bad bytes; unsupported types |
+| `tests/test_export.py` | Markdown/DOCX sections, real Word bullets, regression test for an empty-school bug |
+| `tests/test_app.py` | Headless Streamlit UI tests: server key ignored unless `USE_ENV_KEY=1`, input validation, results and fact-check warnings |
+
 ## API key and secrets
 
 - **Locally:** put `OPENAI_API_KEY` and `USE_ENV_KEY=1` in `.env` (git-ignored), or paste the key in the sidebar.

@@ -16,3 +16,6 @@ output/
 
 # Local tool config
 .claude/
+
+# Test cache
+.pytest_cache/
