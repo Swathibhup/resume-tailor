@@ -112,14 +112,14 @@ def test_verify_sends_original_and_tailored_json(fake_openai, sample_resume, unf
 def test_list_models_prefers_best_and_filters_non_chat(monkeypatch):
     from conftest import FakeClient
     client = FakeClient(model_ids=[
-        "gpt-4o-mini", "gpt-5", "o3", "gpt-4o-audio-preview", "gpt-4o-realtime",
+        "gpt-4o-mini", "gpt-4.1-mini", "o3", "gpt-4o-audio-preview", "gpt-4o-realtime",
         "text-embedding-3-small", "dall-e-3", "gpt-4o-mini-tts", "omni-moderation-latest",
     ])
     monkeypatch.setattr(resume_ai, "_client", lambda key: client)
 
     models = list_chat_models("sk-test")
 
-    assert models[:2] == ["gpt-5", "gpt-4o-mini"]           # preferred order, best first
+    assert models[:2] == ["gpt-4.1-mini", "gpt-4o-mini"]           # preferred order, best first
     assert "o3" in models
     for excluded in ["gpt-4o-audio-preview", "gpt-4o-realtime", "text-embedding-3-small",
                      "dall-e-3", "gpt-4o-mini-tts", "omni-moderation-latest"]:

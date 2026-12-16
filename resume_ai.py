@@ -5,8 +5,8 @@ import openai
 from pydantic import BaseModel, Field
 
 # Preferred models, best first; the app picks the first one your key can access.
-PREFERRED_MODELS = ["gpt-5", "gpt-5-mini", "gpt-4.1", "gpt-4o", "gpt-4o-mini"]
-DEFAULT_MODEL = "gpt-5"
+PREFERRED_MODELS = ["gpt-4.1-mini", "gpt-4.1", "gpt-4o", "gpt-4o-mini"]
+DEFAULT_MODEL = "gpt-4.1-mini"  # chosen with benchmark/ results; gpt-5 was retired
 
 
 # ---------- Output schemas ----------

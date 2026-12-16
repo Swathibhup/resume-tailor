@@ -18,7 +18,7 @@ LONG_RESUME = "Jane Doe - Test Manager at Acme Insurance. " * 5
 LONG_JOB = "GenAI QA Lead needing Python, LLM evaluation and test automation. " * 3
 
 
-def run_app(monkeypatch, *, server_key="", use_env_key="0", models=("gpt-5",)):
+def run_app(monkeypatch, *, server_key="", use_env_key="0", models=("gpt-4.1-mini",)):
     # Set env vars BEFORE the app loads; load_dotenv() never overrides existing values,
     # so a developer's local .env cannot leak into these tests.
     monkeypatch.setenv("OPENAI_API_KEY", server_key)
@@ -90,7 +90,7 @@ def _tailor_with_fakes(monkeypatch, result, verification):
 def test_happy_path_shows_results_and_passed_fact_check(monkeypatch, sample_result, faithful):
     at, calls = _tailor_with_fakes(monkeypatch, sample_result, faithful)
 
-    assert calls["tailor"] == {"api_key": "sk-visitor-key", "model": "gpt-5"}
+    assert calls["tailor"] == {"api_key": "sk-visitor-key", "model": "gpt-4.1-mini"}
     assert "72/100" in [m.value for m in at.metric]
     assert any("Fact-check passed" in s.value for s in at.success)
     assert any("# Jane Doe" in m.value for m in at.markdown)

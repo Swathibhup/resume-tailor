@@ -7,8 +7,8 @@ For each resume/job pair it makes 3 calls:
 
 Usage:
   python benchmark/run_eval.py --dry-run                     # free: validate data, estimate cost
-  python benchmark/run_eval.py --model gpt-5-mini            # full run, $1.00 cost limit
-  python benchmark/run_eval.py --model gpt-5 --max-cost 2 --pairs p01 p02
+  python benchmark/run_eval.py --model gpt-4.1-mini          # full run, $1.00 cost limit
+  python benchmark/run_eval.py --model gpt-4.1 --max-cost 2 --pairs p01 p02
 """
 import argparse
 import json
