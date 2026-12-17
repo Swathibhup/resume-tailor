@@ -10,7 +10,7 @@ Tailors your resume to a job posting using OpenAI models. The resume and job des
 (no RAG needed at this size).
 
 **Flow:** upload/paste resume → paste job description → the model analyzes fit and rewrites the resume
-(facts only from your original) → fact-check → auto-fix flagged claims and re-check → download DOCX/Markdown.
+(facts only from your original) → fact-check → auto-fix flagged claims and re-check → download DOCX/PDF/Markdown in the style of your own resume.
 
 ## Features
 
@@ -19,7 +19,9 @@ Tailors your resume to a job posting using OpenAI models. The resume and job des
 - Second-pass LLM fact-check that flags unsupported claims
 - Verify-and-repair loop: flagged claims are rewritten or removed, then re-checked (max 2 rounds);
   name and contact details are restored by code, never left to the model
-- PDF/DOCX/TXT input, DOCX/Markdown export
+- PDF/DOCX/TXT input; DOCX, PDF and Markdown export
+- Upload a .docx and the download keeps its formatting: margins, fonts, heading wording, bullets, right-aligned dates
+- Project links (GitHub, demo) stay clickable; links not in your original resume are removed by code
 
 ## Run locally
 
@@ -39,7 +41,7 @@ Then open http://localhost:8501.
 .\.venv\Scripts\python -m pytest
 ```
 
-35 offline tests run in about 5 seconds and need no API key. GitHub Actions
+81 offline tests run in about 5 seconds and need no API key. GitHub Actions
 ([.github/workflows/tests.yml](.github/workflows/tests.yml)) runs them on Python 3.11 and 3.12 for every push
 and pull request, with no secrets configured. A fake OpenAI client
 (`tests/conftest.py`) records each request and returns canned answers, so the LLM code is tested
@@ -49,7 +51,7 @@ for free and with the same result every run.
 |---|---|
 | `tests/test_resume_ai.py` | Prompt, model and schema sent to OpenAI; no-fabrication rules in the system prompt; refusals, empty and cut-off responses; verify-and-repair loop (no repair when clean, re-check after repair, stops at 2 rounds, protected fields restored); model filtering; schema validation |
 | `tests/test_parsing.py` | PDF, DOCX (including tables), TXT/MD extraction; bad bytes; unsupported types |
-| `tests/test_export.py` | Markdown/DOCX sections, real Word bullets, regression test for an empty-school bug |
+| `tests/test_export.py` | Markdown/DOCX sections, real Word bullets, empty-school regression; styled export from an uploaded .docx (fonts, heading wording, page setup, right-aligned dates, bullets, clickable project links, fallback on a broken file); PDF converter missing |
 | `tests/test_benchmark.py` | Benchmark scoring and runner logic: keyword matching, fabrication checks, planted claims, cost limit, CI refusal |
 | `tests/test_app.py` | Headless Streamlit UI tests: server key ignored unless `USE_ENV_KEY=1`, input validation, results, auto-fix panel, warnings when auto-fix is off or claims remain |
 
@@ -117,4 +119,5 @@ Live at https://swathibhup-resume-tailor.streamlit.app. To deploy your own copy:
 - `app.py` — Streamlit UI
 - `resume_ai.py` — OpenAI calls (structured output via Pydantic) for tailoring, fact-checking and repair
 - `parsing.py` — PDF/DOCX/TXT text extraction
-- `export.py` — DOCX and Markdown rendering
+- `export.py` — DOCX (default or in the uploaded resume's style), PDF and Markdown rendering
+- `packages.txt` — LibreOffice and metric-compatible fonts for the hosted app's PDF export (locally, Microsoft Word is used if LibreOffice is absent)

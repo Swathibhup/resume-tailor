@@ -1,4 +1,5 @@
 """OpenAI calls: tailor a resume to a job description, fact-check it, and repair flagged claims."""
+import re
 from typing import List, Optional
 
 import openai
@@ -29,6 +30,8 @@ class Education(BaseModel):
 class Project(BaseModel):
     name: str
     description: str
+    links: List[str] = Field(default=[], description="The project's links (GitHub, live demo, etc.) copied "
+                                                     "exactly from the original resume, label included")
 
 
 class TailoredResume(BaseModel):
@@ -95,7 +98,8 @@ Hard rules:
   truthful, tighten wording, lead with impact, and drop content irrelevant to the target role.
 - Put the most job-relevant skills and bullets first. Keep 3-6 bullets per recent role.
 - Skills the job wants but the resume does not evidence go in analysis.missing_skills, never in the resume.
-- Keep contact details exactly as in the original."""
+- Keep contact details exactly as in the original.
+- Keep every project's links (GitHub, demo, portfolio URLs) exactly as written in the original, in projects[].links."""
 
 VERIFY_SYSTEM = """You are a strict fact-checker for resumes.
 Compare a TAILORED resume against the ORIGINAL resume. Flag every claim in the tailored version
@@ -160,7 +164,26 @@ def tailor_resume(resume_text: str, job_text: str, extra_instructions: str = "",
     if extra_instructions.strip():
         user += f"<candidate_preferences>\n{extra_instructions.strip()}\n</candidate_preferences>\n\n"
     user += "Analyze the fit, then produce the tailored resume."
-    return _parse(client, model, TAILOR_SYSTEM, user, TailorResult)
+    result = _parse(client, model, TAILOR_SYSTEM, user, TailorResult)
+    keep_real_links(result.resume, resume_text)
+    return result
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"\s+", " ", s).strip().lower()
+
+
+def _urls(s: str) -> List[str]:
+    return re.findall(r"(?:https?://)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/[^\s|,;)]*)?", s, re.I)
+
+
+def keep_real_links(resume: "TailoredResume", resume_text: str) -> None:
+    """Drop any project link whose URL is not in the original resume, so links can never be invented."""
+    original = _norm(resume_text)
+    for pj in resume.projects:
+        pj.links = [l for l in pj.links
+                    if _urls(l) and all(_norm(u).removeprefix("https://").removeprefix("http://") in original
+                                        for u in _urls(l))]
 
 
 def verify_resume(resume_text: str, tailored: TailoredResume,
@@ -186,6 +209,10 @@ def repair_resume(resume_text: str, tailored: TailoredResume, flagged: List[Flag
     # Fields that must never change are restored by code, not trusted to the model.
     result.resume.name = tailored.name
     result.resume.contact_line = tailored.contact_line
+    before = {pj.name: pj.links for pj in tailored.projects}
+    for pj in result.resume.projects:
+        if pj.name in before:
+            pj.links = before[pj.name]
     return result
 
 

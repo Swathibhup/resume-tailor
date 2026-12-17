@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
+import export
 import resume_ai
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
@@ -24,6 +25,9 @@ def run_app(monkeypatch, *, server_key="", use_env_key="0", models=("gpt-4.1-min
     monkeypatch.setenv("OPENAI_API_KEY", server_key)
     monkeypatch.setenv("USE_ENV_KEY", use_env_key)
     monkeypatch.setattr(resume_ai, "list_chat_models", lambda key: list(models))
+    # Fake PDF converter: the real one starts Word / LibreOffice (slow locally, absent in CI).
+    monkeypatch.setattr(export, "pdf_available", lambda: True)
+    monkeypatch.setattr(export, "to_pdf", lambda docx_bytes: b"%PDF-1.7 fake")
     at = AppTest.from_file(APP, default_timeout=60)
     at.run()
     assert not at.exception, at.exception
@@ -69,7 +73,7 @@ def test_short_inputs_are_rejected(monkeypatch, resume, job, message):
     assert message in at.error[0].value
 
 
-def _tailor_with_fakes(monkeypatch, result, verifications, repaired=None, auto_fix=True):
+def _tailor_with_fakes(monkeypatch, result, verifications, repaired=None, auto_fix=True, pdf=True):
     """Run the app with fake model calls. `verifications` are returned in order, one per fact-check."""
     calls = {"verify": 0, "repair": 0}
     verifications = verifications if isinstance(verifications, list) else [verifications]
@@ -90,6 +94,8 @@ def _tailor_with_fakes(monkeypatch, result, verifications, repaired=None, auto_f
     monkeypatch.setattr(resume_ai, "verify_resume", fake_verify)
     monkeypatch.setattr(resume_ai, "repair_resume", fake_repair)
     at = run_app(monkeypatch)
+    if not pdf:
+        monkeypatch.setattr(export, "pdf_available", lambda: False)
     at.sidebar.text_input[0].input("sk-visitor-key")
     if not auto_fix:
         at.sidebar.checkbox[1].uncheck()
@@ -169,3 +175,19 @@ def test_upload_limit_and_pinned_dependencies():
     assert reqs and all("==" in r for r in reqs), "every runtime dependency must be pinned"
     assert not (root / ".streamlit" / "secrets.toml").exists() or ".streamlit/secrets.toml" in \
         (root / ".gitignore").read_text()
+
+
+def _download_labels(at):
+    return [el.proto.label for el in at.get("download_button")]
+
+
+def test_results_offer_docx_pdf_and_markdown_downloads(monkeypatch, sample_result, faithful):
+    at, _ = _tailor_with_fakes(monkeypatch, sample_result, faithful)
+    labels = _download_labels(at)
+    assert any("DOCX" in l for l in labels) and any("PDF" in l for l in labels) and any("Markdown" in l for l in labels)
+
+
+def test_pdf_button_is_replaced_by_a_note_without_a_converter(monkeypatch, sample_result, faithful):
+    at, _ = _tailor_with_fakes(monkeypatch, sample_result, faithful, pdf=False)
+    assert not any("PDF" in l for l in _download_labels(at))
+    assert any("PDF download needs LibreOffice or Microsoft Word" in c.value for c in at.caption)

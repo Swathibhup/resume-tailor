@@ -205,3 +205,25 @@ def test_loop_stops_after_max_rounds(fake_openai, sample_resume, unfaithful):
     assert len(fake_openai.completions.calls) == 5           # verify + 2 x (repair + verify)
     assert checked.rounds == 2
     assert checked.verification.flagged_claims                # still flagged: shown to the user
+
+
+def test_invented_project_links_are_dropped(sample_resume):
+    original = "Projects: Resume Tailor. GitHub: github.com/jane/resume-tailor"
+    r = sample_resume.model_copy(update={"projects": [resume_ai.Project(
+        name="Resume Tailor", description="App.",
+        links=["GitHub: github.com/jane/resume-tailor", "Demo: jane-fake-demo.streamlit.app"])]})
+    resume_ai.keep_real_links(r, original)
+    assert r.projects[0].links == ["GitHub: github.com/jane/resume-tailor"]
+
+
+def test_repair_cannot_drop_project_links(fake_openai, sample_resume, unfaithful):
+    with_link = sample_resume.model_copy(update={"projects": [resume_ai.Project(
+        name="Resume Tailor", description="App.", links=["GitHub: github.com/jane/rt"])]})
+    lost = with_link.model_copy(update={"projects": [resume_ai.Project(name="Resume Tailor", description="App.")]})
+    fake_openai.completions.parsed = RepairResult(resume=lost, fixes=["Removed Kubernetes."])
+    result = repair_resume(RESUME, with_link, unfaithful.flagged_claims, api_key="sk-test")
+    assert result.resume.projects[0].links == ["GitHub: github.com/jane/rt"]
+
+
+def test_tailor_prompt_keeps_project_links():
+    assert "projects[].links" in resume_ai.TAILOR_SYSTEM

@@ -5,7 +5,7 @@ import openai
 import streamlit as st
 from dotenv import load_dotenv
 
-from export import to_docx, to_markdown
+from export import pdf_available, to_docx, to_markdown, to_pdf
 from parsing import extract_text
 from resume_ai import (DEFAULT_MODEL, CheckedResume, RefusalError, list_chat_models, tailor_resume,
                        verify_and_repair, verify_resume)
@@ -66,6 +66,7 @@ with col1:
     st.subheader("1. Your resume")
     upload = st.file_uploader("Upload PDF, DOCX or TXT", type=["pdf", "docx", "txt", "md"])
     resume_text = ""
+    template = upload.getvalue() if upload is not None and upload.name.lower().endswith(".docx") else None
     if upload is not None:
         try:
             resume_text = extract_text(upload.name, upload.getvalue())
@@ -113,6 +114,7 @@ if go:
             st.session_state["result"] = result
             st.session_state["check"] = checked
             st.session_state["original"] = resume_text
+            st.session_state["template"] = template   # uploaded .docx, reused for the download's styling
         except openai.AuthenticationError:
             st.error("Invalid API key.")
         except openai.RateLimitError:
@@ -125,6 +127,11 @@ if go:
             st.warning(str(e))
         except Exception as e:  # noqa: BLE001
             st.error(f"Something went wrong: {e}")
+
+@st.cache_data(show_spinner="Creating PDF...", max_entries=8)
+def _pdf(docx_bytes: bytes):
+    return to_pdf(docx_bytes)
+
 
 # ---------- Results ----------
 result = st.session_state.get("result")
@@ -163,13 +170,23 @@ if result:
             else:
                 st.success("Fact-check passed: every claim is supported by your original resume.")
         st.markdown(md)
-        d1, d2 = st.columns(2)
+        template = st.session_state.get("template")
+        docx_bytes = to_docx(result.resume, template=template)
         safe = "".join(ch for ch in result.resume.name if ch.isalnum() or ch in " _-").strip() or "resume"
-        d1.download_button("⬇️ Download DOCX", to_docx(result.resume),
-                           file_name=f"{safe} - {a.job_title}.docx".replace("/", "-"),
+        base = f"{safe} - {a.job_title}".replace("/", "-")
+        st.caption("The Word and PDF files use the formatting of your uploaded .docx." if template else
+                   "Tip: upload your resume as a .docx to get the download in your own formatting.")
+        d1, d2, d3 = st.columns(3)
+        d1.download_button("⬇️ Download DOCX", docx_bytes, file_name=f"{base}.docx",
                            mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                            use_container_width=True)
-        d2.download_button("⬇️ Download Markdown", md, file_name=f"{safe}.md", use_container_width=True)
+        pdf_bytes = _pdf(docx_bytes) if pdf_available() else None
+        if pdf_bytes:
+            d2.download_button("⬇️ Download PDF", pdf_bytes, file_name=f"{base}.pdf", mime="application/pdf",
+                               use_container_width=True)
+        else:
+            d2.caption("PDF download needs LibreOffice or Microsoft Word on the machine running the app.")
+        d3.download_button("⬇️ Download Markdown", md, file_name=f"{safe}.md", use_container_width=True)
 
     with t_analysis:
         c1, c2 = st.columns(2)
